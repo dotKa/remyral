@@ -6,6 +6,12 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Fixed
+
+- Recovery: when a worker reconnected while the master was reconciling one of its lost jobs, the master could retry
+  the job instead of resuming the attempt the worker was still running; the worker then declined the retry ("another
+  attempt of this job is running here"). The reconciler now decides on one consistent view of the worker's report.
+
 ## [0.9.0] - 2026-11-26
 
 This is the first public release of the control plane (0.9.0, before 1.0); the entries below describe the changes relative to earlier private builds.

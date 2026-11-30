@@ -2501,7 +2501,17 @@ export class Orchestrator {
         await this.#recordRecovery(r.attempt_id, 'paused', 'the resume was never acknowledged; paused again');
         continue;
       }
-      const reported = connected && this.deps.sessions().hasReported(r.worker_id);
+      // The session state is read again here, in one synchronous step: the `connected` / running check above is from
+      // before the await, and a reconnecting worker's first HEARTBEAT can be handled in between. Combining the old
+      // "not running" with the new "has reported" retried an attempt the worker still ran (issue #4: the retry's
+      // ASSIGN_JOB was then declined as "another attempt of this job is running here").
+      const sessions = this.deps.sessions();
+      const connectedNow = sessions.isConnectedWorker(r.worker_id);
+      if (connectedNow && this.#reportsRunning(r.worker_id, r.id, r.attempt_id)) {
+        await this.#resume(r.id, r.worker_id, r.attempt_id);
+        continue;
+      }
+      const reported = connectedNow && sessions.hasReported(r.worker_id);
       if (!reported && now.getTime() - r.since.getTime() < this.timing.reconnectGraceMs) continue;
       await this.#retryOrFail(r, now);
     }
