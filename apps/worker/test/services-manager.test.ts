@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnOwnedProcess } from '@remyral/agent-adapters';
@@ -64,6 +65,7 @@ let wsPath = '';
 let statuses: ServiceStatusPayload[] = [];
 let released: string[] = [];
 let claims: string[] = [];
+let freePorts: number[] = [];
 const managers: ServiceManager[] = [];
 
 const passThrough: SandboxRunner = {
@@ -95,6 +97,7 @@ beforeEach(async () => {
   statuses = [];
   released = [];
   claims = [];
+  freePorts = await reservePorts(8);
 });
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.shutdown();
@@ -180,7 +183,42 @@ function manager(over: Partial<ServiceManagerDeps> = {}): ServiceManager {
   return m;
 }
 
-const port = (): number => 41_000 + Math.floor(Math.random() * 2000);
+/**
+ * Ports the kernel handed out as free (bound together so they are distinct, then released). A fixed random range is
+ * not safe: 41000–42999 lies in Linux's ephemeral range (32768–60999), so on a busy runner an outgoing connection of
+ * another test file can hold the picked port and the service exits with EADDRINUSE (code 1) until the policy gives up.
+ */
+async function reservePorts(n: number): Promise<number[]> {
+  const servers: Server[] = [];
+  try {
+    for (let i = 0; i < n; i++) {
+      const srv = createServer();
+      servers.push(srv);
+      await new Promise<void>((r, j) => {
+        srv.once('error', j);
+        srv.listen(0, '127.0.0.1', r);
+      });
+    }
+    return servers.map((srv) => (srv.address() as AddressInfo).port);
+  } finally {
+    await Promise.all(
+      servers.map(
+        (srv) =>
+          new Promise<void>((r) =>
+            srv.close(() => {
+              r();
+            }),
+          ),
+      ),
+    );
+  }
+}
+
+const port = (): number => {
+  const p = freePorts.shift();
+  if (p === undefined) throw new Error('no reserved port left: raise reservePorts(n) in beforeEach');
+  return p;
+};
 
 function spec(over: Partial<ServiceSpecInput> = {}): ReturnType<typeof ServiceSpec.parse> {
   return ServiceSpec.parse({
