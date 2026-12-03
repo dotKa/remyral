@@ -118,7 +118,7 @@ fetched from their publishers at run time and are not listed here either.
 - cors@2.8.6
 - crelt@1.0.7
 - cron-parser@5.10.1
-- cross-spawn@7.0.6
+- cross-spawn@7.1.2
 - debug@4.4.3
 - depd@2.0.0
 - dequal@2.0.3
@@ -204,7 +204,7 @@ fetched from their publishers at run time and are not listed here either.
 - range-parser@1.3.0
 - raw-body@3.0.2
 - react-dom@19.3.0
-- react-router@8.4.0
+- react-router@8.5.3
 - react@19.3.0
 - readable-stream@3.6.2
 - real-require@1.0.0
@@ -246,7 +246,7 @@ fetched from their publishers at run time and are not listed here either.
 - util-deprecate@1.0.2
 - vary@1.1.2
 - w3c-keyname@2.2.8
-- ws@8.22.0
+- ws@8.23.1
 - xtend@4.0.2
 - zod@4.6.7
 - zustand@4.5.7
