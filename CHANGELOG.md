@@ -11,6 +11,9 @@ Release tooling reads the notes of a release from its section here (falling back
 - Recovery: when a worker reconnected while the master was reconciling one of its lost jobs, the master could retry
   the job instead of resuming the attempt the worker was still running; the worker then declined the retry ("another
   attempt of this job is running here"). The reconciler now decides on one consistent view of the worker's report.
+- Git flow: merges approved together ("Birleştirmeleri birlikte onayla") could run in a different order than they
+  were approved, so a later merge of the same file could land first and the earlier one was refused with
+  "conflicts: …". Merges into one target now always run in approval order (migration 0223 records it). (#4)
 
 ## [0.9.0] - 2026-11-26
 

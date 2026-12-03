@@ -66,8 +66,10 @@ merge, CI rule). The bulk action changes none of that:
   inside `decide` (it is the same session window a person would use for ten single approvals).
 - **Each item is decided by `decide`** — its own role check, expiry, staleness, step-up, vote row and audit row. One
   extra summary row `approval.decide_bulk` lists approved / pending / refused ids.
-- **Merges run one after another:** `GitFlowService.execute` now serialises executions per project + target branch
-  (in-process chain). Each merge re-runs its own test merge against the target the previous one produced. A later
+- **Merges run one after another, in approval order:** `GitFlowService.execute` serialises executions per project +
+  target branch (in-process chain, `gitflow/merge-queue.ts`), and every execution first runs the requests of that
+  target approved before it (`git_merge_requests.approval_seq`, migration 0223; issue #4: the approval hook, the loop
+  and `approved_at` ties made the order arbitrary, so a later merge of the same file could land first). Each merge re-runs its own test merge against the target the previous one produced. A later
   merge that now conflicts is **refused with its conflicting files** (`git_merge_requests.result_reason
   "conflicts: …"`), the job stays in AWAITING_APPROVAL, and the existing decision loop (p15-merge-approvals §1.3)
   opens its "accept without merging" decision with that reason — it stays pending for a person, never merged blindly.

@@ -16,6 +16,7 @@ import { isReportOnly } from '../verify/report-only.js';
 import { recordAutoEvent } from '../self-heal/events.js';
 import { SELF_HEAL_ACTOR, type AutoRetryService } from '../self-heal/retry.js';
 import { flagPaths } from './flags.js';
+import { approvalOrderSql, MergeQueue } from './merge-queue.js';
 import { type DeliveredOutputs, deliverRepoOutputs } from './outputs-delivery.js';
 import { latestRunSummary, prBody, prTitle } from './pr-text.js';
 import {
@@ -1038,8 +1039,9 @@ export class GitFlowService implements GateDecisionHook {
     ): Promise<void> => {
       await db.query(
         `INSERT INTO git_merge_requests (id, job_id, approval_request_id, mode, head_sha, base_sha, target_branch,
-           method, requested_by, reason, status, approved_via, approved_at, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $11, $12, $13, $13)`,
+           method, requested_by, reason, status, approved_via, approved_at, approval_seq, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $11, $12,
+                 CASE WHEN $10::text = 'approved' THEN nextval('git_merge_requests_approval_seq') END, $13, $13)`,
         [
           id,
           jobId,
@@ -1548,7 +1550,8 @@ export class GitFlowService implements GateDecisionHook {
       return 'default';
     }
     await tx.query(
-      `UPDATE git_merge_requests SET status = 'approved', approved_by = $2, approved_at = $3, updated_at = $3
+      `UPDATE git_merge_requests SET status = 'approved', approved_by = $2, approved_at = $3, updated_at = $3,
+                approval_seq = nextval('git_merge_requests_approval_seq')
         WHERE id = $1`,
       [mr.id, input.userId, now],
     );
@@ -1572,7 +1575,7 @@ export class GitFlowService implements GateDecisionHook {
       `SELECT id FROM git_merge_requests
         WHERE (status = 'approved' AND (claimed_at IS NULL OR claimed_at <= $2))
            OR (status = 'executing' AND claimed_at < $1)
-        ORDER BY approved_at LIMIT 20`,
+        ORDER BY ${approvalOrderSql()} LIMIT 20`,
       [stale, backoff],
     );
     for (const r of rows) await this.execute(r.id);
@@ -1580,33 +1583,37 @@ export class GitFlowService implements GateDecisionHook {
 
   /** Executes one approved merge/discard request (idempotent; sha-guarded). */
   async execute(mergeRequestId: string): Promise<MergeRequestRecord | null> {
-    const r = await this.#once(`execute:${mergeRequestId}`, async () => {
-      // p22-output-delivery §2: merges into the same target branch of a project run one after another (several
-      // approved at once — the bulk approval — must not race on the target); each one re-runs its own test merge
-      // against the target the previous one produced, so a later one that now conflicts is refused with the
-      // conflicting files and its "accept without merging" decision opens (p15-merge-approvals §1.3).
-      const head = await loadMergeRequest(this.deps.pool, { id: mergeRequestId });
-      const project = head === null ? null : (await loadJobGit(this.deps.pool, head.jobId))?.project;
-      const key = head === null || project == null ? mergeRequestId : `${project}|${head.targetBranch}`;
-      return this.#serially(key, () => this.#execute(mergeRequestId));
-    });
+    // p22-output-delivery §2: merges into the same target branch of a project run one after another (several
+    // approved at once — the bulk approval — must not race on the target) and in approval order (issue #4: the
+    // triggers race, see merge-queue.ts); each one re-runs its own test merge against the target the previous one
+    // produced, so a later one that now conflicts is refused with the conflicting files and its "accept without
+    // merging" decision opens (p15-merge-approvals §1.3).
+    const r = await this.#once(`execute:${mergeRequestId}`, () => this.#queue.execute(mergeRequestId));
     return r ?? (await loadMergeRequest(this.deps.pool, { id: mergeRequestId }));
   }
 
-  readonly #chains = new Map<string, Promise<unknown>>();
-
-  /** Runs `fn` after every earlier call with the same key (in this process) has settled. */
-  async #serially<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const prev = this.#chains.get(key) ?? Promise.resolve();
-    const run = prev.then(fn, fn);
-    const tail = run.catch(() => undefined);
-    this.#chains.set(key, tail);
-    try {
-      return await run;
-    } finally {
-      if (this.#chains.get(key) === tail) this.#chains.delete(key);
-    }
-  }
+  readonly #queue = new MergeQueue<MergeRequestRecord | null>({
+    keyOf: async (id) => {
+      const head = await loadMergeRequest(this.deps.pool, { id });
+      const project = head === null ? null : (await loadJobGit(this.deps.pool, head.jobId))?.project;
+      return head === null || project == null ? null : JSON.stringify([project, head.targetBranch]);
+    },
+    eligible: async (key) => {
+      const [project, target] = JSON.parse(key) as [string, string];
+      // Same eligibility as the loop (`executeApproved`): a released request waits its backoff and does not hold
+      // the later ones back.
+      const backoff = new Date(this.deps.clock().getTime() - this.timing.refreshIntervalMs);
+      const { rows } = await this.deps.pool.query<{ id: string }>(
+        `SELECT m.id FROM git_merge_requests m JOIN jobs j ON j.id = m.job_id
+          WHERE j.project = $1 AND m.target_branch = $2
+            AND m.status = 'approved' AND (m.claimed_at IS NULL OR m.claimed_at <= $3)
+          ORDER BY ${approvalOrderSql('m')} LIMIT 50`,
+        [project, target, backoff],
+      );
+      return rows.map((x) => x.id);
+    },
+    run: (id) => this.#execute(id),
+  });
 
   async #execute(id: string): Promise<MergeRequestRecord | null> {
     const now = this.deps.clock();
