@@ -128,7 +128,7 @@ describe('scripts/bundle.mjs (real bundles)', () => {
     expect(worker.startsWith('#!/usr/bin/env node\n')).toBe(true);
     expect(updater.startsWith('#!/usr/bin/env node\n')).toBe(true);
     const tail = worker.slice(worker.lastIndexOf('// Third-party software bundled in remyral-worker.mjs'));
-    for (const p of ['ws@8.22.0 (MIT)', 'zod@', '@opentelemetry/api@']) expect(tail).toContain(p);
+    for (const p of ['ws@8.23.1 (MIT)', 'zod@', '@opentelemetry/api@']) expect(tail).toContain(p);
     expect(tail).toContain('Permission is hereby granted');
     expect(tail).toContain('Apache License');
     expect(tail.trimEnd().endsWith('=')).toBe(true);
