@@ -17,7 +17,7 @@ packages/protocol
   master-messages.ts  + ENROLL_PENDING, + error codes (pairing_invalid, enrollment_denied, credential_superseded, session_expired, overloaded)
 
 apps/master/src/workers
-  gateway.ts     GET /v1/worker (Fastify + @fastify/websocket 11.3.4 / ws 8.22.0), route auth level `device`, per-IP upgrade limit
+  gateway.ts     GET /v1/worker (Fastify + @fastify/websocket 11.3.4 / ws 8.23.1), route auth level `device`, per-IP upgrade limit
   connection.ts  WorkerConnection: handshake, rate limits, validation, ordered processing, ping, re-auth
   hub.ts         live connections by workerId (replace, disconnect, closeAll)
   types.ts       DeviceDirectory (who may connect) and WorkerSessionHandler (what a session does) ports
