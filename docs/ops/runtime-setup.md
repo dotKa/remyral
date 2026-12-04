@@ -20,7 +20,7 @@ lease with a typed reason that is shown on the job (`GET /jobs/:id` → transiti
 | Pi | `@earendil-works/pi-coding-agent@1.8.0` | real adapter | macOS arm64 (scripted provider) |
 | OpenCode | `opencode-ai@1.19.6` | real adapter | macOS arm64 (scripted provider) |
 | Claude Code | `@anthropic-ai/claude-agent-sdk@0.3.310` (bundles CLI 2.1.310) | real adapter | **none yet**: every core capability is `unverified` until the live run with credentials |
-| Codex | `@openai/codex@0.164.0` | real adapter | **none yet**: every core capability is `unverified` until the live run with credentials |
+| Codex | `@openai/codex@0.173.0` | real adapter | **none yet**: every core capability is `unverified` until the live run with credentials |
 
 On any other OS/arch (Linux, Windows, Raspberry Pi) — and for Claude Code and Codex everywhere — the
 adapters report their capabilities `unverified` and the worker **refuses** jobs for them
@@ -46,7 +46,7 @@ the executable:
 P=$HOME/.remyral-runtimes          # any directory owned by the worker user
 npm install --prefix $P --ignore-scripts --save-exact @earendil-works/pi-coding-agent@1.8.0
 npm install --prefix $P --ignore-scripts --save-exact opencode-ai@1.19.6
-npm install --prefix $P --ignore-scripts --save-exact @openai/codex@0.164.0
+npm install --prefix $P --ignore-scripts --save-exact @openai/codex@0.173.0
 # Claude Code: the worker does not bundle the Claude Agent SDK; it loads it at run time from the Claude Code
 # runtime installed on this machine (Machines → Runtimes, or the locked install below: the SDK package next to its CLI)
 $P/node_modules/.bin/pi --version                                        # 1.4.0

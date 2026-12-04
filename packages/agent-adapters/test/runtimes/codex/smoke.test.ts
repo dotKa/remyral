@@ -1,5 +1,5 @@
 /**
- * Credential-free smoke tests against the real pinned codex-cli 0.164.0
+ * Credential-free smoke tests against the real pinned codex-cli 0.173.0
  * (REMYRAL_CODEX_BIN or `codex` on PATH; skipped when absent or not the pin).
  * No turn is started, so no prompt reaches a model. Note: `thread/start`
  * makes the app-server open its Responses websocket, which is refused (401)

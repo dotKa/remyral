@@ -11,12 +11,12 @@ describe('CLI runtime detection', () => {
       env: { PATH: '/usr/local/bin' },
       files: { '/usr/local/bin/codex': '' },
       exec: (file, args) =>
-        file === '/usr/local/bin/codex' && args[0] === '--version' ? ok('codex-cli 0.164.0\n') : undefined,
+        file === '/usr/local/bin/codex' && args[0] === '--version' ? ok('codex-cli 0.173.0\n') : undefined,
     });
     const detected = await detectRuntime(sys, 'codex');
     expect(detected).toMatchObject({
       installed: true,
-      version: '0.164.0',
+      version: '0.173.0',
       binaryPath: '/usr/local/bin/codex',
     });
     const { report, problems } = buildRuntimeReport(sys, detected);

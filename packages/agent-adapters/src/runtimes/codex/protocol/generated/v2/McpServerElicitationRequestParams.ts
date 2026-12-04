@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.164.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -18,6 +18,10 @@ export type McpServerElicitationRequestParams = {
    */
   turnId: string | null;
   serverName: string;
+  /**
+   * Registration scope, not necessarily the server's execution environment.
+   */
+  environmentId: string | null;
 } & (
   | { mode: 'form'; _meta: JsonValue | null; message: string; requestedSchema: McpElicitationSchema }
   | { mode: 'openai/form'; _meta: JsonValue | null; message: string; requestedSchema: JsonValue }

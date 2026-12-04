@@ -1,5 +1,5 @@
 /* eslint-disable -- generated code */
-// Generated from codex-cli 0.164.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -16,10 +16,17 @@ export type CodexErrorInfo =
   | 'contextWindowExceeded'
   | 'sessionBudgetExceeded'
   | 'usageLimitExceeded'
+  | 'apiKeySpendLimitExceeded'
+  | 'projectSpendLimitExceeded'
+  | 'organizationSpendLimitExceeded'
   | 'rateLimitExceeded'
   | 'flexUnavailable'
   | 'serverOverloaded'
+  | 'modelNotFound'
+  | 'policyCapacityUnavailable'
+  | 'inferenceHookDenied'
   | 'cyberPolicy'
+  | 'bioPolicy'
   | 'misalignmentPolicyViolation'
   | 'tooManyDenials'
   | { httpConnectionFailed: { httpStatusCode: number | null } }

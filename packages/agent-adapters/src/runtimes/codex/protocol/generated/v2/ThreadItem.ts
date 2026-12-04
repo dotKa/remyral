@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.164.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -12,6 +12,7 @@ import type { SleepItem } from '../SleepItem.js';
 import type { WebSearchItem } from '../WebSearchItem.js';
 import type { JsonValue } from '../serde_json/JsonValue.js';
 import type { AgentMessageDelivery } from './AgentMessageDelivery.js';
+import type { AgentMessageModeration } from './AgentMessageModeration.js';
 import type { AsyncUserInputQuestion } from './AsyncUserInputQuestion.js';
 import type { CollabAgentState } from './CollabAgentState.js';
 import type { CollabAgentTool } from './CollabAgentTool.js';
@@ -33,11 +34,24 @@ import type { PatchApplyStatus } from './PatchApplyStatus.js';
 import type { SubAgentActivityKind } from './SubAgentActivityKind.js';
 import type { UserInput } from './UserInput.js';
 
-export type ThreadItem =
+/**
+ * A thread item and its recorded lifecycle times. The payload stays flat on the wire.
+ */
+export type ThreadItem = {
+  /**
+   * Unix timestamp in milliseconds when the item started, if recorded.
+   */
+  startedAtMs?: number | null;
+  /**
+   * Unix timestamp in milliseconds when the item completed, if recorded.
+   */
+  completedAtMs?: number | null;
+} & (
   | { type: 'userMessage'; id: string; clientId: string | null; content: Array<UserInput> }
   | { type: 'hookPrompt'; id: string; fragments: Array<HookPromptFragment> }
   | {
       type: 'agentMessage';
+      moderation: AgentMessageModeration | null;
       id: string;
       text: string;
       phase: MessagePhase | null;
@@ -103,6 +117,10 @@ export type ThreadItem =
       type: 'mcpToolCall';
       id: string;
       server: string;
+      /**
+       * Registration scope, not necessarily the server's execution environment.
+       */
+      environmentId: string | null;
       tool: string;
       status: McpToolCallStatus;
       arguments: JsonValue;
@@ -199,4 +217,5 @@ export type ThreadItem =
   | ({ type: 'imageGeneration' } & ImageGenerationItem)
   | { type: 'enteredReviewMode'; id: string; review: string }
   | { type: 'exitedReviewMode'; id: string; review: string }
-  | { type: 'contextCompaction'; id: string };
+  | { type: 'contextCompaction'; id: string }
+);

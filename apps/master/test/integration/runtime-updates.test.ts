@@ -14,8 +14,8 @@ import { RawWorker, TestKey } from '../helpers/raw-worker.js';
  */
 
 const PW = 'quartz-meadow-lantern-7';
-const PIN = '0.164.0';
-const NEXT = '0.165.0';
+const PIN = '0.173.0';
+const NEXT = '0.174.0';
 const INTEGRITY = `sha512-${Buffer.alloc(64, 7).toString('base64')}`;
 
 interface Cell {

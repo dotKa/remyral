@@ -39,12 +39,12 @@ export const RUNTIME_PINS: Readonly<Record<RuntimeKind, RuntimePin>> = {
     packageVersion: '0.3.310',
   },
   codex: {
-    version: '0.164.0',
-    install: 'npm: @openai/codex@0.164.0',
+    version: '0.173.0',
+    install: 'npm: @openai/codex@0.173.0',
     binary: 'codex',
     versionCommand: 'codex --version',
     package: '@openai/codex',
-    packageVersion: '0.164.0',
+    packageVersion: '0.173.0',
   },
   pi: {
     version: '1.8.0',
@@ -71,7 +71,7 @@ export const RUNTIME_PINS: Readonly<Record<RuntimeKind, RuntimePin>> = {
  */
 export const RELEASE_PIN_HISTORY: Readonly<Record<RuntimeKind, readonly string[]>> = {
   'claude-code': ['2.1.296', '2.1.310'],
-  codex: ['0.162.1', '0.164.0'],
+  codex: ['0.162.1', '0.164.0', '0.173.0'],
   pi: ['1.1.0', '1.4.0', '1.6.0', '1.8.0'],
   opencode: ['1.19.0', '1.19.4', '1.19.6'],
 };
