@@ -55,12 +55,12 @@ export const RUNTIME_PINS: Readonly<Record<RuntimeKind, RuntimePin>> = {
     packageVersion: '1.8.0',
   },
   opencode: {
-    version: '1.19.4',
-    install: 'npm: opencode-ai@1.19.4',
+    version: '1.19.6',
+    install: 'npm: opencode-ai@1.19.6',
     binary: 'opencode',
     versionCommand: 'opencode --version',
     package: 'opencode-ai',
-    packageVersion: '1.19.4',
+    packageVersion: '1.19.6',
   },
 };
 
@@ -73,7 +73,7 @@ export const RELEASE_PIN_HISTORY: Readonly<Record<RuntimeKind, readonly string[]
   'claude-code': ['2.1.296', '2.1.310'],
   codex: ['0.162.1', '0.164.0'],
   pi: ['1.1.0', '1.4.0', '1.6.0', '1.8.0'],
-  opencode: ['1.19.0', '1.19.4'],
+  opencode: ['1.19.0', '1.19.4', '1.19.6'],
 };
 
 /**

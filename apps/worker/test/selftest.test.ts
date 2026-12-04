@@ -6,10 +6,10 @@ import { FakeSystem, fail, ok } from './fake-system.js';
 const SECRET = new FakeSystem().randomSecret();
 const basic = `Basic ${Buffer.from(`opencode:${SECRET}`).toString('base64')}`;
 
-/** A well-behaved OpenCode 1.19.4: everything behind Basic auth. */
+/** A well-behaved OpenCode 1.19.6: everything behind Basic auth. */
 function opencodeHttp(url: string, headers: Readonly<Record<string, string>>): HttpResponse {
   if (headers.authorization !== basic) return { status: 401, body: '' };
-  if (url.endsWith('/global/health')) return { status: 200, body: '{"healthy":true,"version":"1.19.4"}' };
+  if (url.endsWith('/global/health')) return { status: 200, body: '{"healthy":true,"version":"1.19.6"}' };
   return { status: 404, body: '' };
 }
 
@@ -49,7 +49,7 @@ describe('server auth self-test', () => {
       env: parentEnv,
       http: (url) => ({
         status: 200,
-        body: url.endsWith('/global/health') ? '{"healthy":true,"version":"1.19.4"}' : '',
+        body: url.endsWith('/global/health') ? '{"healthy":true,"version":"1.19.6"}' : '',
       }),
     });
     const { result, problems } = await serverAuthSelfTest(sys, OPENCODE_SPEC, {

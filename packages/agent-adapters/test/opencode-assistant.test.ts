@@ -242,7 +242,7 @@ describe('OpenCodeAssistantEngine (stand-in server)', { timeout: 60_000 }, () =>
 
   it('refuses a server that is not the pinned version', async () => {
     await expect(engine().start(options({}, { FAKE_OC_VERSION: '1.20.0' }))).rejects.toThrow(
-      /not the pinned 1\.19\.4/,
+      /not the pinned 1\.19\.6/,
     );
     const s = await engine({ allowUnpinned: () => true }).start(options({}, { FAKE_OC_VERSION: '1.20.0' }));
     await s.close();

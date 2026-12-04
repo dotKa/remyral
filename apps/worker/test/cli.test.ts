@@ -20,7 +20,7 @@ const linuxPi = () =>
     files: { '/usr/bin/git': '', '/usr/bin/opencode': '', '/proc/device-tree/model': 'Raspberry Pi 5' },
     exec: (file) => {
       if (file === '/usr/bin/git') return ok('git version 2.47.2');
-      if (file === '/usr/bin/opencode') return ok('1.19.4');
+      if (file === '/usr/bin/opencode') return ok('1.19.6');
       return undefined;
     },
   });

@@ -15,7 +15,7 @@ ROADMAP suggested: OpenHands API/SDK; Claude Code and Codex via pinned ACP adapt
 | Claude Code | Claude Agent SDK `query()` in-process (streaming input, `canUseTool`, `interrupt()`), always with explicit `permissionMode`, `settingSources: []`, bypass disabled | `@anthropic-ai/claude-agent-sdk@0.3.310` |
 | Codex | `codex app-server` over stdio (JSON-RPC), protocol types generated from the pinned binary; `codex exec --json` only for pre-authorised no-approval jobs | `@openai/codex@0.164.0` |
 | Pi | `pi --mode rpc` over stdio + our permission-gate extension (deny on timeout/error), `--no-context-files` for untrusted repos | `@earendil-works/pi-coding-agent@1.8.0` |
-| OpenCode | `opencode serve --hostname 127.0.0.1` with per-job `OPENCODE_SERVER_PASSWORD`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` and a complete `OPENCODE_PERMISSION`; SDK client | `opencode-ai@1.19.4` |
+| OpenCode | `opencode serve --hostname 127.0.0.1` with per-job `OPENCODE_SERVER_PASSWORD`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` and a complete `OPENCODE_PERMISSION`; SDK client | `opencode-ai@1.19.6` |
 
 Common rules for every adapter:
 1. **Version gate:** `probe()` reads the runtime's version; any mismatch with the pin ⇒ capability set `unverified`, job refused unless policy allows (ADR-0008).
@@ -78,6 +78,17 @@ under `infra/worker/runtimes/<rt>/previous/` as the one allowed downgrade):
 
 Capabilities stay as before: `supported` / `degraded` only where the contract kit ran on the pin (Pi and OpenCode on
 darwin-arm64), `unverified` elsewhere; Claude Code and Codex still wait for the credentialed live run.
+
+## Amendment 2026-12-04: OpenCode pin moved to 1.19.6
+
+OpenCode `1.19.4` → `1.19.6` through `scripts/release/promote-runtime-pin.mjs` (lock generated with
+`npm install --package-lock-only --ignore-scripts`, every package older than 24 h). Release notes 1.19.5–1.19.6: a
+failed TUI worker request now answers instead of hanging; sessions whose history images pass 25 MiB replace the oldest
+with a placeholder; a provider "request body too large" error starts compaction and a retry; the desktop app offers the
+OpenCode 2.0 upgrade (desktop only — the adapter keeps `OPENCODE_DISABLE_AUTOUPDATE=1` and installs exact pins). No
+change to `serve`, Basic auth, `/event` or the permission API. `opencode-real`, `opencode-assistant-real` and
+`opencode-subtasks-real` passed on darwin-arm64 (scripted provider). No canary verification run; capabilities as
+before: `supported` / `degraded` on darwin-arm64 only, `unverified` elsewhere. Details: docs/compat/opencode.md §1.
 
 ## Amendment 2026-12-04: Pi pin moved to 1.8.0
 

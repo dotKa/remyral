@@ -30,11 +30,11 @@
     }
   },
   "opencode": {
-    "version": "1.19.4",
+    "version": "1.19.6",
     "npm": {
       "name": "opencode-ai",
-      "version": "1.19.4",
-      "integrity": "sha512-O3rTc9OCd6CeeJohCAjFYD3MX5U0weKzKnySfsJ9sw9uAbNZZK4meIcjd+7k3inmZB5G2qONSen3yA45yECiFA=="
+      "version": "1.19.6",
+      "integrity": "sha512-x0yTvlq3Cyhp3z1IhsNlktLa9M/FSbpMWiDlcGljKMTlBKdHM/um/03JedJa71N2yNlHkOvOPI0H4tbyXuuGwA=="
     }
   }
 }

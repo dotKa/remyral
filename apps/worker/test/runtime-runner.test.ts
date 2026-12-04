@@ -96,7 +96,7 @@ describe('runtime registry', () => {
     expect(r.status('codex').unavailable?.message).toContain('allowedRuntimes');
     // OpenCode is enabled but no executable was configured or located.
     expect(r.status('opencode').unavailable).toMatchObject({ code: 'runtime_binary_missing' });
-    expect(r.status('opencode').unavailable?.message).toContain('opencode-ai@1.19.4');
+    expect(r.status('opencode').unavailable?.message).toContain('opencode-ai@1.19.6');
     expect(() => r.createForAttempt('opencode', '/tmp/x', {})).toThrow(RuntimeUnavailableError);
     // The registered real factory builds the real Pi adapter from the configured binary.
     expect(r.status('pi').reference).toBeInstanceOf(PiAdapter);

@@ -45,7 +45,7 @@ describe('node System (real processes)', () => {
       http.createServer((req, res) => {
         const ok = req.headers['x-test-key'] === process.env.TEST_SECRET;
         res.statusCode = ok ? 200 : 401;
-        res.end(ok ? JSON.stringify({ version: '1.19.4' }) : '');
+        res.end(ok ? JSON.stringify({ version: '1.19.6' }) : '');
       }).listen(port, host);`;
       const spec: ServerSpec = {
         runtime: 'opencode',
@@ -64,7 +64,7 @@ describe('node System (real processes)', () => {
   );
 
   it('flags a real fail-open server', { timeout: 60_000 }, async () => {
-    const script = `require('node:http').createServer((q, s) => s.end('{"version":"1.19.4"}')).listen(Number(process.argv[1]), '127.0.0.1');`;
+    const script = `require('node:http').createServer((q, s) => s.end('{"version":"1.19.6"}')).listen(Number(process.argv[1]), '127.0.0.1');`;
     const spec: ServerSpec = {
       runtime: 'opencode',
       args: (port) => ['-e', script, String(port)],

@@ -389,10 +389,10 @@ describe('runtime pins', async () => {
     ]);
     const read = (f) =>
       f === 'docs/compat/README.md'
-        ? readText(f).replace('opencode-ai@1.19.4', 'opencode-ai@1.20.0')
+        ? readText(f).replace('opencode-ai@1.19.6', 'opencode-ai@1.20.0')
         : readText(f);
     expect(checkPins({ pins: RUNTIME_PINS, checksums, read })).toEqual([
-      'docs/compat/README.md §1 OpenCode row lacks opencode-ai@1.19.4',
+      'docs/compat/README.md §1 OpenCode row lacks opencode-ai@1.19.6',
     ]);
   });
 

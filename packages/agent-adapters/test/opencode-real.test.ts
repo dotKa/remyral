@@ -1,12 +1,12 @@
 /**
  * Real-binary tests for the OpenCode adapter (no credentials, no model, no
- * external network): the pinned `opencode` 1.19.4 server talks to a scripted
+ * external network): the pinned `opencode` 1.19.6 server talks to a scripted
  * OpenAI-compatible provider on 127.0.0.1 (fixtures/opencode/fake-provider.mjs)
  * through its bundled `@ai-sdk/openai-compatible` provider.
  *
  * Opt-in: set REMYRAL_OPENCODE_BIN to the pinned platform binary (e.g.
  * `<prefix>/node_modules/opencode-darwin-arm64/bin/opencode` after
- * `npm install --prefix <prefix> --ignore-scripts opencode-ai@1.19.4`).
+ * `npm install --prefix <prefix> --ignore-scripts opencode-ai@1.19.6`).
  * The contract run here justifies OPENCODE_CONTRACT_TESTED for this OS/arch.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -83,7 +83,7 @@ function workspace(): string {
 }
 
 if (enabled) {
-  defineAdapterContractSuite('opencode 1.19.4 (real binary, scripted provider)', () => adapter(), {
+  defineAdapterContractSuite('opencode 1.19.6 (real binary, scripted provider)', () => adapter(), {
     prompts: { basic: 'faux:basic contract', 'long-running': 'faux:long', approval: 'faux:approval' },
     timeouts: SLOW_TIMEOUTS,
     sessionTimeoutMs: 90_000,
@@ -92,7 +92,7 @@ if (enabled) {
   });
 }
 
-describe.skipIf(!enabled)('opencode 1.19.4 real binary: smoke', { timeout: 240_000 }, () => {
+describe.skipIf(!enabled)('opencode 1.19.6 real binary: smoke', { timeout: 240_000 }, () => {
   it('probe reports the pinned version', async () => {
     const probe = await adapter().probe();
     expect(probe.installed).toBe(true);
@@ -128,7 +128,7 @@ describe.skipIf(!enabled)('opencode 1.19.4 real binary: smoke', { timeout: 240_0
   });
 
   it('repository OpenCode config (.opencode plugin, opencode.json) is refused before the server starts', async () => {
-    // 1.19.4 imports .opencode/{plugin,plugins}/*.js despite OPENCODE_DISABLE_PROJECT_CONFIG (design §6.5).
+    // 1.19.6 imports .opencode/{plugin,plugins}/*.js despite OPENCODE_DISABLE_PROJECT_CONFIG (design §6.5).
     const withPlugin = workspace();
     mkdirSync(join(withPlugin, '.opencode', 'plugin'), { recursive: true });
     const pwned = join(withPlugin, 'PWNED');
@@ -163,7 +163,7 @@ describe.skipIf(!enabled)('opencode 1.19.4 real binary: smoke', { timeout: 240_0
   });
 
   it('p14-codex-mcp-isolation: the worker user ~/.opencode MCP servers and plugins never run in a job', async () => {
-    // Without the adapter's isolation 1.19.4 loads both from HOME despite the private XDG dirs (verified by hand:
+    // Without the adapter's isolation 1.19.6 loads both from HOME despite the private XDG dirs (verified by hand:
     // the plugin ran on `opencode debug config`, the MCP command on the first `GET /mcp`, docs/compat/opencode.md).
     const home = join(root, 'home', randomUUID());
     const marks = join(root, 'marks', randomUUID());
@@ -273,7 +273,7 @@ describe.skipIf(!enabled)('opencode 1.19.4 real binary: smoke', { timeout: 240_0
     const texts = (await drain(a, ref, 90_000))
       .map((e) => e.event)
       .flatMap((e) => (e.kind === 'message' && e.role === 'assistant' ? [e.text] : []));
-    // Verified behaviour of 1.19.4: the queued user message is part of the next model request of the
+    // Verified behaviour of 1.19.6: the queued user message is part of the next model request of the
     // same run (the scripted model sees it as the latest user message), i.e. steer-like delivery.
     expect(texts).toEqual(['history:2']);
     expect(existsSync(join(ws, 'approved.txt'))).toBe(true);
