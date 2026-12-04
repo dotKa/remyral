@@ -70,6 +70,12 @@ export interface ProbeExecutor {
 export interface CodeExecutor {
   /** True while the container engine and both code images are ready (CAPABILITIES advertises function-code-v1). */
   ready(): Promise<boolean>;
+  /**
+   * For CAPABILITIES without waiting: the last known readiness (false before the first check). When there is none or
+   * it expired, a check starts in the background and `onChanged` runs if its answer differs from the one returned.
+   * The engine CLI can take seconds to answer (or hit its timeout) while the engine starts; CAPABILITIES never waits.
+   */
+  readySnapshot?(onChanged?: () => void): boolean;
   /** p14-code-images: forget the cached readiness (after the images were built), so the next `ready()` re-checks. */
   invalidate?(): void;
   run(spec: FunctionCodeSpec, ctx: FunctionContext): Promise<FunctionCodeResult>;

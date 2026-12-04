@@ -1,5 +1,5 @@
 import { FUNCTION_LIMITS, type FunctionCodeSpec } from '@remyral/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   type CodeSpawn,
   type CodeSpawnResult,
@@ -140,6 +140,48 @@ describe('code executor (fake engine)', () => {
     now = 61_000;
     await ex.ready();
     expect(calls.filter((c) => c[0] === 'version')).toHaveLength(2);
+  });
+
+  it('readySnapshot never waits for the engine: last answer now, a background check, onChanged on a change', async () => {
+    let now = 0;
+    const answers: ((r: { code: number; stdout: string; stderr: string }) => void)[] = [];
+    const calls: string[][] = [];
+    // An engine CLI that answers only when the test lets it (docker took 9.7 s / hit 15 s on a Windows runner).
+    const exec: EngineExec = (_bin, args) => {
+      calls.push([...args]);
+      return new Promise((resolve) => answers.push(resolve));
+    };
+    const ex = createCodeExecutor({ engine: 'docker', exec, clock: () => now });
+    const changed = vi.fn();
+    expect(ex.readySnapshot?.(changed)).toBe(false);
+    expect(ex.readySnapshot?.(changed)).toBe(false);
+    // Job admission joins the running check instead of starting another one.
+    const admission = ex.ready();
+    expect(calls.filter((c) => c[0] === 'version')).toHaveLength(1);
+    answers.shift()?.({ code: 0, stdout: '29.6.2', stderr: '' });
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    for (const answer of answers.splice(0)) answer({ code: 0, stdout: 'sha256:x', stderr: '' });
+    expect(await admission).toBe(true);
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalled();
+    });
+    changed.mockClear();
+    // Fresh: the cached answer, no engine call, no notice.
+    expect(ex.readySnapshot?.(changed)).toBe(true);
+    expect(calls.filter((c) => c[0] === 'version')).toHaveLength(1);
+    // Expired: still the last answer at once; the re-check finds the same answer, so no notice.
+    now = 61_000;
+    expect(ex.readySnapshot?.(changed)).toBe(true);
+    expect(calls.filter((c) => c[0] === 'version')).toHaveLength(2);
+    answers.shift()?.({ code: 0, stdout: '29.6.2', stderr: '' });
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    for (const answer of answers.splice(0)) answer({ code: 0, stdout: 'sha256:x', stderr: '' });
+    expect(await ex.ready()).toBe(true);
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it('maps runner errors, exits and bad output', async () => {

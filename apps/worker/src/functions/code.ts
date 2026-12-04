@@ -186,10 +186,31 @@ export function createCodeExecutor(opts: CodeExecutorOptions): CodeExecutor {
   const run = (args: readonly string[], timeoutMs: number): Promise<EngineResult> =>
     exec(opts.engine, args, { timeoutMs, env: { ...env } });
   let cached: { at: number; ready: boolean } | null = null;
+  // The last answer, kept after `cached` expires or is invalidated (what a snapshot reports meanwhile).
+  let last = false;
+  let checking: Promise<boolean> | null = null;
 
-  async function ready(): Promise<boolean> {
-    const now = clock();
-    if (cached !== null && now - cached.at < READY_TTL_MS) return cached.ready;
+  function ready(): Promise<boolean> {
+    if (cached !== null && clock() - cached.at < READY_TTL_MS) return Promise.resolve(cached.ready);
+    // One engine check at a time: CAPABILITIES, job admission and a snapshot share it.
+    checking ??= check().finally(() => {
+      checking = null;
+    });
+    return checking;
+  }
+
+  function readySnapshot(onChanged?: () => void): boolean {
+    const shown = last;
+    if (cached === null || clock() - cached.at >= READY_TTL_MS) {
+      // Joins a check already running (job admission) instead of starting another.
+      void ready().then((now) => {
+        if (now !== shown) onChanged?.();
+      });
+    }
+    return shown;
+  }
+
+  async function check(): Promise<boolean> {
     let ok = false;
     try {
       const v = await run(['version', '--format', '{{.Server.Version}}'], 15_000);
@@ -205,6 +226,7 @@ export function createCodeExecutor(opts: CodeExecutorOptions): CodeExecutor {
       ok = false;
     }
     cached = { at: clock(), ready: ok };
+    last = ok;
     return ok;
   }
 
@@ -310,6 +332,7 @@ export function createCodeExecutor(opts: CodeExecutorOptions): CodeExecutor {
 
   return {
     ready,
+    readySnapshot,
     invalidate: () => {
       cached = null;
     },

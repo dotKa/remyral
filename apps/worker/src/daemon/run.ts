@@ -1386,8 +1386,10 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
                 'function-tls-pins-v1' as const,
                 // p15-watches: loopback port checks of watches (probe function jobs).
                 ...(wiring.functions.probe === undefined ? [] : ['watch-checks-v1' as const]),
-                // K3: code nodes only while the container engine and the pinned code images are ready.
-                ...((await wiring.functions.code?.ready().catch(() => false)) === true
+                // K3: code nodes only while the container engine and the pinned code images are ready. Never blocks
+                // CAPABILITIES on the engine CLI (seconds, up to its timeout, while the engine starts): the last
+                // answer, checked in the background and re-sent when it changes.
+                ...(wiring.functions.code?.readySnapshot?.(() => daemonRef?.refreshCapabilities()) === true
                   ? ['function-code-v1' as const]
                   : []),
                 // p14-code-images: the panel can build the code images here (container runners configured).
