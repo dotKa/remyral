@@ -6,6 +6,14 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Security
+
+- The Pi runtime pin moved from 1.6.0 to 1.8.0, which removes the cross-spawn (critical) and minimatch advisories of
+  the Pi runtime. Machines keep the Pi they have until the owner installs the new pin through a worker release; the
+  previous pin (1.6.0) stays installable.
+- Development tooling: eslint 10.16.0 and typescript-eslint 8.74.0, which no longer pull in the vulnerable minimatch
+  10.x.
+
 ### Fixed
 
 - Recovery: when a worker reconnected while the master was reconciling one of its lost jobs, the master could retry
