@@ -23,6 +23,23 @@ Status legend used in this file:
 
 ## 2. Pinned versions
 
+**Pin moved 2026-12-04: `@earendil-works/pi-coding-agent@1.8.0`** (released 2026-12-03, older than the 24 h minimum
+release age when the lock was generated). Reason: 1.6.0 depends on `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m,
+critical; GHSA-m6qr-m48x-3xhh, high) and `minimatch` 11.0.3 (GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4 and
+GHSA-hqmv-qgp3-jx75, moderate) exactly; 1.6.1 and 1.7.0 keep
+both, 1.8.0 moves to `cross-spawn` 7.1.2 and `minimatch` 11.0.9 (`undici` stays 8.12.4). The lock keeps
+`standardwebhooks` 1.3.0 under `@anthropic-ai/sdk` 0.129.0, exactly as the 1.6.0 lock had it (the SDK accepts
+`^1.0.0`): a fresh resolve picks 1.4.1, which adds `@stablelib/ed25519` 1.0.3 (GHSA-x3ff-w252-2g7j, no fix on the 1.x
+line). `npm audit` of the lock and the OSV gate report nothing. CHANGELOG 1.6.1–1.8.0 read: the breaking changes
+(`showCacheMissNotices` split into `notices.*`, install telemetry and `PI_TELEMETRY` removed, `getShellConfig()`
+returning `commandTransport: "env"` for Git Bash on Windows, `SessionManager.open(path)` without `sessionDir` creating
+new sessions in the cwd's default directory, OpenRouter's `openrouter-images` API renamed) touch no API the adapter
+uses: it drives `pi --mode rpc` with `--no-session` / `--session-dir`, never calls `SessionManager` or
+`getShellConfig()`, and still sets `PI_TELEMETRY=0`, now a no-op. `dist/modes/rpc/rpc-types.d.ts` is byte-identical to
+1.6.0. New: MCP 2026-07-28 (stateless) support and the `pi-schema` package. `pi-real` (contract kit + smoke, scripted
+provider), `pi-assistant-real` and `pi-subtasks-real` passed on darwin-arm64 (31 tests); no test change was needed.
+The 1.6.0 lock is kept under `infra/worker/runtimes/pi/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-11-26: `@earendil-works/pi-coding-agent@1.6.0`** (released 2026-11-20; 1.6.1 of 2026-11-25 was
 younger than the 24 h minimum release age, docs/security/dependency-policy.md §1, and is left for the next bump).
 Reason: 1.4.0 depends on `undici` 8.10.2 and `minimatch` 10.2.6 exactly (8 undici advisories, 4 high, and the minimatch
