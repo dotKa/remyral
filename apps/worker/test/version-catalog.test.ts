@@ -409,7 +409,9 @@ describe('APPLY_VERSION_CATALOG in the running daemon', { timeout: 60_000 }, () 
       const release = join(dir, 'engine-answers');
       await writeFile(
         join(bin, 'docker'),
-        `#!/bin/sh\nwhile [ ! -f '${release}' ]; do sleep 0.05; done\necho ok\nexit 0\n`,
+        // Only the code-node check (`version`, `image inspect`) waits; `info` (the Linux sandbox status, a separate
+        // engine probe) answers "unreachable" at once.
+        `#!/bin/sh\n[ "$1" = info ] && exit 1\nwhile [ ! -f '${release}' ]; do sleep 0.05; done\necho ok\nexit 0\n`,
         { mode: 0o755 },
       );
       vi.stubEnv('PATH', `${bin}:${process.env.PATH ?? ''}`);
