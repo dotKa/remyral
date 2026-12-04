@@ -504,7 +504,7 @@ export function approvalRoutes(
               expiresAt: z.iso.datetime().optional(),
             })
             .refine((b) => (b.addSec === undefined) !== (b.expiresAt === undefined), {
-              message: 'Give addSec or expiresAt.',
+              error: 'Give addSec or expiresAt.',
             }),
           response: { 200: z.object({ request: ApprovalRequestBody }), ...errors },
         },

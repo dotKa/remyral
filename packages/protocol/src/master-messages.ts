@@ -382,7 +382,7 @@ export const JobSpec = z
         ? s.repository === undefined && s.workspace === undefined
         : (s.repository === undefined) !== (s.workspace === undefined),
     {
-      message: 'a job has exactly one of repository and workspace (a function job has neither)',
+      error: 'a job has exactly one of repository and workspace (a function job has neither)',
       path: ['repository'],
     },
   )
@@ -395,10 +395,10 @@ export const JobSpec = z
       }
       return true;
     },
-    { message: 'fallback runtimes are distinct and differ from the job runtime', path: ['fallbacks'] },
+    { error: 'fallback runtimes are distinct and differ from the job runtime', path: ['fallbacks'] },
   )
   .refine((s) => (s.kind === 'integration') === (s.integration !== undefined), {
-    message: 'an integration job has kind "integration" and an integration plan (and only it)',
+    error: 'an integration job has kind "integration" and an integration plan (and only it)',
     path: ['integration'],
   })
   .refine(
@@ -409,12 +409,12 @@ export const JobSpec = z
         s.secretRefs === undefined &&
         s.siteBundle === undefined),
     {
-      message: 'an integration job checks out a repository (no pull request head, secrets or site bundle)',
+      error: 'an integration job checks out a repository (no pull request head, secrets or site bundle)',
       path: ['integration'],
     },
   )
   .refine((s) => (s.kind === 'function') === (s.function !== undefined), {
-    message: 'a function job has kind "function" and a function spec (and only it)',
+    error: 'a function job has kind "function" and a function spec (and only it)',
     path: ['function'],
   })
   .refine(
@@ -426,7 +426,7 @@ export const JobSpec = z
         s.modelProfile === undefined &&
         s.machineAdmin === undefined),
     {
-      message:
+      error:
         'a function job has no secret references, site bundle, integration plan, model profile or admin target',
       path: ['function'],
     },
@@ -434,13 +434,13 @@ export const JobSpec = z
   .refine(
     (s) => s.delivery !== 'outputs' || (s.kind === undefined && s.repository?.pullRequest === undefined),
     {
-      message:
+      error:
         'delivery "outputs" is for ordinary repository or workspace jobs (no pull request head, integration or function)',
       path: ['delivery'],
     },
   )
   .refine((s) => s.repository?.pullRequest === undefined || pullRequestCheckoutProblem(s) === null, {
-    message:
+    error:
       'a pull request checkout needs baseRef = headSha, sourceTrust untrusted, the container profile and no secretRefs',
     path: ['repository', 'pullRequest'],
   });

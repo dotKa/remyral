@@ -171,7 +171,7 @@ export const WorkflowDefinitionV2Body = z.strictObject({
     .strictObject({
       positions: z
         .record(z.string().max(48), z.strictObject({ x: Coordinate, y: Coordinate }))
-        .refine((r) => Object.keys(r).length <= V2_LIMITS.maxNodes, { message: 'too_many' }),
+        .refine((r) => Object.keys(r).length <= V2_LIMITS.maxNodes, { error: 'too_many' }),
     })
     .optional(),
 });

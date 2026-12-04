@@ -74,7 +74,7 @@ export const CoolifyEnvSet = z
     multiline: z.boolean().optional(),
   })
   .refine((e) => (e.value === undefined) !== (e.shared === undefined), {
-    message: 'exactly one of value or shared',
+    error: 'exactly one of value or shared',
   });
 export type CoolifyEnvSet = z.infer<typeof CoolifyEnvSet>;
 
@@ -250,7 +250,7 @@ export const CoolifyUpdateAppInput = z
     limitsCpus: LimitsCpus.optional(),
     deploy: z.boolean().default(false),
   })
-  .refine((u) => Object.keys(u).some((k) => k !== 'deploy'), { message: 'nothing to change' });
+  .refine((u) => Object.keys(u).some((k) => k !== 'deploy'), { error: 'nothing to change' });
 export type CoolifyUpdateAppInput = z.infer<typeof CoolifyUpdateAppInput>;
 
 /**

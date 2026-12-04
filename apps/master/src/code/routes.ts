@@ -93,7 +93,7 @@ const CommentCreate = z
     body: z.string().trim().min(1).max(4000),
     parentId: z.uuid().optional(),
   })
-  .refine((c) => c.endLine >= c.startLine, { message: 'endLine before startLine', path: ['endLine'] });
+  .refine((c) => c.endLine >= c.startLine, { error: 'endLine before startLine', path: ['endLine'] });
 
 const Hunk = z.strictObject({
   path: Path.min(1),
@@ -388,7 +388,7 @@ export function codeRoutes(deps: { readonly service: CodeService; readonly db: Q
               parentId: z.uuid().optional(),
             })
             .refine((c) => c.endLine >= c.startLine, {
-              message: 'endLine before startLine',
+              error: 'endLine before startLine',
               path: ['endLine'],
             }),
           response: { 201: z.object({ comment: Comment }), ...errors },
@@ -428,7 +428,7 @@ export function codeRoutes(deps: { readonly service: CodeService; readonly db: Q
               resolved: z.boolean().optional(),
             })
             .refine((b) => b.body !== undefined || b.resolved !== undefined, {
-              message: 'nothing to change',
+              error: 'nothing to change',
             }),
           response: { 200: z.object({ comment: Comment }), ...errors },
         },
@@ -618,7 +618,7 @@ export function codeRoutes(deps: { readonly service: CodeService; readonly db: Q
               resolved: z.boolean().optional(),
             })
             .refine((b) => b.body !== undefined || b.resolved !== undefined, {
-              message: 'nothing to change',
+              error: 'nothing to change',
             }),
           response: { 200: z.object({ comment: Comment }), ...errors },
         },

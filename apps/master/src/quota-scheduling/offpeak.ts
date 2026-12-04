@@ -16,7 +16,7 @@ export const OffPeakWindow = z
     end: z.string().regex(HHMM, 'HH:MM'),
     timeZone: z.string().min(1).max(64).refine(isValidTimeZone, 'unknown time zone'),
   })
-  .refine((w) => w.start !== w.end, { message: 'start and end must differ', path: ['end'] });
+  .refine((w) => w.start !== w.end, { error: 'start and end must differ', path: ['end'] });
 export type OffPeakWindow = z.infer<typeof OffPeakWindow>;
 
 function minutes(hhmm: string): number {

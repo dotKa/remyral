@@ -69,7 +69,7 @@ interface RpcMessage {
 }
 
 async function defaultLookup(host: string): Promise<readonly string[]> {
-  const all = await dnsLookup(host, { all: true, verbatim: true });
+  const all = await dnsLookup(host, { all: true, order: 'verbatim' });
   return all.map((a) => a.address);
 }
 

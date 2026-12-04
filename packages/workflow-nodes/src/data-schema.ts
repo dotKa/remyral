@@ -40,7 +40,7 @@ export const DataSchemaZ: z.ZodType<DataSchema> = z.lazy(() =>
     description: z.string().max(500).optional(),
     properties: z
       .record(z.string().regex(PROPERTY_NAME), DataSchemaZ)
-      .refine((r) => Object.keys(r).length <= 64, { message: 'too_many' })
+      .refine((r) => Object.keys(r).length <= 64, { error: 'too_many' })
       .optional(),
     required: z.array(z.string().regex(PROPERTY_NAME)).max(64).optional(),
     items: DataSchemaZ.optional(),

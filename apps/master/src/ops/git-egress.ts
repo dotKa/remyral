@@ -16,7 +16,7 @@ import { isLinkLocalAddress } from './web-fetch.js';
 export type HostResolver = (host: string) => Promise<readonly string[]>;
 
 export const dnsResolver: HostResolver = async (host) =>
-  (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
+  (await lookup(host, { all: true, order: 'verbatim' })).map((a) => a.address);
 
 export type GitEgressVerdict =
   { readonly ok: true; readonly gitConfig: readonly string[] } | { readonly ok: false; readonly why: string };

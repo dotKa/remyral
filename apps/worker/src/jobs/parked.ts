@@ -25,7 +25,7 @@ export const RelPath = z
     (p) =>
       !isAbsolute(p) && !p.includes('\0') && p.split('/').every((s) => s !== '' && s !== '.' && s !== '..'),
     {
-      message: 'relative path inside the workspace root',
+      error: 'relative path inside the workspace root',
     },
   );
 

@@ -1,8 +1,10 @@
+import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import type { AuditEventInput } from '../../src/audit/audit.js';
 import type { Subject } from '../../src/authz/model.js';
 import { ChatAdmin, type ChatAdminDeps } from '../../src/chat/admin-actions.js';
 import { ChatCredentials, type ChatCredentialsDeps } from '../../src/chat/credentials.js';
+import { ChatStore } from '../../src/chat/store.js';
 import type { VaultService } from '../../src/vault/service.js';
 import { CREDENTIAL_NOT_ALLOWED_FOR_PROJECT, credentialAllowsProject } from '../../src/vault/projects.js';
 
@@ -40,7 +42,8 @@ function chatCredentials(audit: AuditEventInput[]): ChatCredentials {
   };
   return new ChatCredentials({
     db: db as unknown as ChatCredentialsDeps['db'],
-    store: {} as ChatCredentialsDeps['store'],
+    // Never used by these paths; a real ChatStore over a pool that connects lazily.
+    store: new ChatStore({ pool: new pg.Pool(), clock: () => new Date('2026-11-02T12:00:00Z') }),
     audit: {
       record: (e: AuditEventInput) => {
         audit.push(e);

@@ -87,7 +87,7 @@ export const AccountPolicy = z
   })
   .strict()
   .refine((p) => new Set(p.order).size === p.order.length, {
-    message: 'an account is listed once',
+    error: 'an account is listed once',
     path: ['order'],
   });
 export type AccountPolicy = z.infer<typeof AccountPolicy>;

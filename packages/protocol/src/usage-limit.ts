@@ -113,7 +113,7 @@ export const UsageLimitPolicy = z
       }
       return true;
     },
-    { message: 'fallbacks are distinct runtime / profile pairs', path: ['fallbacks'] },
+    { error: 'fallbacks are distinct runtime / profile pairs', path: ['fallbacks'] },
   );
 export type UsageLimitPolicy = z.infer<typeof UsageLimitPolicy>;
 

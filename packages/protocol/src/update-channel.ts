@@ -102,7 +102,7 @@ export const WorkerFeedRelease = z
     notes: z.string().max(8000),
   })
   .refine((r) => r.bundle.path === `${r.version}/release.json`, {
-    message: 'bundle.path must be <version>/release.json',
+    error: 'bundle.path must be <version>/release.json',
     path: ['bundle', 'path'],
   });
 export type WorkerFeedRelease = z.infer<typeof WorkerFeedRelease>;

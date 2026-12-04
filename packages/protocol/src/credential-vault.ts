@@ -97,7 +97,7 @@ export const FORBIDDEN_CREDENTIAL_ENV: ReadonlySet<string> = new Set([
 ]);
 
 export const CredentialEnv = EnvVarName.refine((n) => !FORBIDDEN_CREDENTIAL_ENV.has(n.toUpperCase()), {
-  message: 'this variable cannot carry a credential (subscription token or code-loading variable)',
+  error: 'this variable cannot carry a credential (subscription token or code-loading variable)',
 });
 
 /**

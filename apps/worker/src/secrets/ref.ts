@@ -1,4 +1,4 @@
-import { inspect } from 'node:util';
+import { SecretValue } from '@remyral/agent-adapters';
 import type { Revealable } from '@remyral/observability';
 import {
   ForeignSecretRefError,
@@ -74,35 +74,14 @@ export function assertSecretValue(value: string): void {
   if (value.includes('\0')) throw new InvalidSecretValueError('must not contain NUL');
 }
 
-const REDACTED = '[REDACTED]';
-const values = new WeakMap<SecretString, string>();
-
 /**
- * Opaque secret handle (structurally compatible with `SecretValue` from
- * @remyral/agent-adapters). The plaintext lives in a module-private WeakMap, so it
+ * Opaque secret handle: a `SecretValue` of @remyral/agent-adapters (so it is one wherever an adapter expects one),
+ * with the worker's own error for an empty value. The plaintext lives in the adapters' module-private WeakMap, so it
  * cannot be reached through the object; `toString`/`toJSON`/`inspect` print a marker.
  */
-export class SecretString implements Revealable {
+export class SecretString extends SecretValue implements Revealable {
   constructor(value: string) {
     if (value.length === 0) throw new InvalidSecretValueError('must not be empty');
-    values.set(this, value);
-  }
-
-  reveal(): string {
-    const value = values.get(this);
-    if (value === undefined) throw new Error('secret handle is not initialised');
-    return value;
-  }
-
-  toString(): string {
-    return REDACTED;
-  }
-
-  toJSON(): string {
-    return REDACTED;
-  }
-
-  [inspect.custom](): string {
-    return REDACTED;
+    super(value);
   }
 }

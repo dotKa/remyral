@@ -167,7 +167,7 @@ export const AssignedGitAuth = z
     knownHosts: KnownHosts.optional(),
   })
   .refine((v) => v.kind !== 'ssh-key' || v.knownHosts !== undefined, {
-    message: 'an ssh-key credential needs pinned known_hosts lines',
+    error: 'an ssh-key credential needs pinned known_hosts lines',
   });
 export type AssignedGitAuth = z.infer<typeof AssignedGitAuth>;
 

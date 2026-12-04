@@ -26,12 +26,12 @@ const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .refine((v) => /^postgres(ql)?:\/\//.test(v), { message: 'must be a postgres:// URL' }),
+    .refine((v) => /^postgres(ql)?:\/\//.test(v), { error: 'must be a postgres:// URL' }),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   REDIS_URL: z
     .string()
     .min(1)
-    .refine((v) => /^rediss?:\/\//.test(v), { message: 'must be a redis:// or rediss:// URL' }),
+    .refine((v) => /^rediss?:\/\//.test(v), { error: 'must be a redis:// or rediss:// URL' }),
   TOTP_KEY_FILE: z.string().min(1),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   // CDN client-IP header (docs/ops/deploy-coolify.md): honoured only when the address that reached the
@@ -105,7 +105,7 @@ const EnvSchema = z.object({
   NOTIFY_INTERVAL_MS: z.coerce.number().int().min(1000).max(600_000).default(15_000),
   NOTIFY_PUBLIC_URL: z
     .string()
-    .refine((v) => /^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(v), { message: 'must be an http(s) URL' })
+    .refine((v) => /^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(v), { error: 'must be an http(s) URL' })
     .optional(),
   NOTIFY_SMTP_HOST: z.string().min(1).max(255).optional(),
   NOTIFY_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
@@ -133,7 +133,7 @@ const EnvSchema = z.object({
   GITHUB_APP_PRIVATE_KEY_FILE: z.string().min(1).optional(),
   GITHUB_API_URL: z
     .string()
-    .refine((v) => /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(v), { message: 'must be an https URL' })
+    .refine((v) => /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(v), { error: 'must be an https URL' })
     .default('https://api.github.com'),
   // Plain git remotes make the master fetch repository objects (no checkout): off unless enabled.
   GITFLOW_PLAIN_GIT: z.enum(['true', 'false']).default('false'),
@@ -160,7 +160,7 @@ const EnvSchema = z.object({
   OTEL_EXPORTER_OTLP_ENDPOINT: z
     .string()
     .refine((v) => /^https?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(v), {
-      message: 'must be an http(s) URL without query',
+      error: 'must be an http(s) URL without query',
     })
     .optional(),
   OTEL_EXPORTER_OTLP_HEADERS_FILE: z.string().min(1).optional(),
@@ -190,7 +190,7 @@ const EnvSchema = z.object({
     .string()
     .max(2048)
     .refine((v) => /^https:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/.test(v), {
-      message: 'must be an https URL without credentials or query',
+      error: 'must be an https URL without credentials or query',
     })
     .optional(),
   UPDATE_FEED_FILE: z.string().min(1).optional(),
@@ -202,7 +202,7 @@ const EnvSchema = z.object({
     .string()
     .max(2048)
     .refine((v) => /^https:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/.test(v), {
-      message: 'must be an https URL without credentials or query',
+      error: 'must be an https URL without credentials or query',
     })
     .optional(),
   WORKER_FEED_FILE: z.string().min(1).optional(),
@@ -210,7 +210,7 @@ const EnvSchema = z.object({
     .string()
     .max(2048)
     .refine((v) => /^https:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/.test(v), {
-      message: 'must be an https URL without credentials or query',
+      error: 'must be an https URL without credentials or query',
     })
     .optional(),
   VERSION_CATALOG_FILE: z.string().min(1).optional(),
@@ -251,7 +251,7 @@ const EnvSchema = z.object({
   STATUS_WEB_URL: z
     .string()
     .refine((v) => /^https?:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/.test(v), {
-      message: 'must be an http(s) URL without credentials or query',
+      error: 'must be an http(s) URL without credentials or query',
     })
     .optional(),
   REMYRAL_RELEASE_TAG: z

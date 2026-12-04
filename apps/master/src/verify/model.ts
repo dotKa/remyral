@@ -287,7 +287,7 @@ export const VerifySettingsInput = z
     autoRollbackProduction: z.boolean(),
   })
   .refine((s) => s.autoRollback || !s.autoRollbackProduction, {
-    message: 'auto-rollback for production needs auto-rollback switched on',
+    error: 'auto-rollback for production needs auto-rollback switched on',
     path: ['autoRollbackProduction'],
   });
 export type VerifySettingsInput = z.infer<typeof VerifySettingsInput>;

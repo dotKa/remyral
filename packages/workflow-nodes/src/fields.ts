@@ -144,9 +144,9 @@ export const PublicHost = z
   .min(1)
   .max(253)
   .refine((h) => HOST_NAME.test(h) || IPV4.test(h) || /^\[?[0-9a-f:]+\]?$/i.test(h), {
-    message: 'invalid_host',
+    error: 'invalid_host',
   })
-  .refine((h) => !isForbiddenHost(h), { message: 'forbidden_host' });
+  .refine((h) => !isForbiddenHost(h), { error: 'forbidden_host' });
 
 /**
  * The origin of an HTTP request node (static, §8.3): `http(s)://host[:port]`, no path, no credentials. Ports: 80, 443,

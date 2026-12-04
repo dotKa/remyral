@@ -18,6 +18,11 @@ import {
   type TunnelStream,
 } from '../src/stream-mux.js';
 
+/** The reason of a stream reset (undefined for any other error, which fails the assertion). */
+function resetReason(e: Error): string | undefined {
+  return e instanceof StreamResetError ? e.reason : undefined;
+}
+
 const WS1 = '0f9d6a52-7c1e-4b8e-9f43-2a51c2a9e002';
 const WS2 = '0f9d6a52-7c1e-4b8e-9f43-2a51c2a9e003';
 const TARGET = { target: 'ide' as const, workspaceId: WS1 };
@@ -201,7 +206,7 @@ describe('stream mux', () => {
     expect(await errored).toBeInstanceOf(StreamResetError);
     expect(worker.stats.violations).toBe(1);
     const reset = await new Promise<Error>((resolve) => s.on('error', resolve));
-    expect((reset as StreamResetError).reason).toBe('protocol');
+    expect(resetReason(reset)).toBe('protocol');
   });
 
   it('counts malformed frames and data for a pending stream as violations, ignores late data', () => {
@@ -227,8 +232,8 @@ describe('stream mux', () => {
     const e2 = new Promise<Error>((resolve) => sink.on('error', resolve));
     master.close('shutdown');
     worker.close('shutdown');
-    expect(((await e1) as StreamResetError).reason).toBe('shutdown');
-    expect(((await e2) as StreamResetError).reason).toBe('shutdown');
+    expect(resetReason(await e1)).toBe('shutdown');
+    expect(resetReason(await e2)).toBe('shutdown');
     await expect(master.open(TARGET)).rejects.toBeInstanceOf(StreamRefusedError);
   });
 
@@ -256,7 +261,7 @@ describe('stream mux', () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(worker.countFor(WS2)).toBe(1);
     expect(worker.resetWorkspace(WS1)).toBe(1);
-    expect(((await aErr) as StreamResetError).reason).toBe('shutdown');
+    expect(resetReason(await aErr)).toBe('shutdown');
     expect(b.destroyed).toBe(false);
   });
 

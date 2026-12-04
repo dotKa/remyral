@@ -204,7 +204,7 @@ export const FunctionHttpSpec = z.strictObject({
     url: z.url({ protocol: /^https?$/ }).max(8192),
     headers: z
       .record(HeaderName, z.string().max(4096))
-      .refine((h) => Object.keys(h).length <= FUNCTION_LIMITS.maxHeaders, { message: 'too_many' }),
+      .refine((h) => Object.keys(h).length <= FUNCTION_LIMITS.maxHeaders, { error: 'too_many' }),
     body: z
       .strictObject({
         contentType: z.string().min(1).max(200),
@@ -250,7 +250,7 @@ export const FunctionEmailSpec = z.strictObject({
     port: z
       .number()
       .int()
-      .refine((p) => FUNCTION_SMTP_PORTS.includes(p), { message: 'port_not_allowed' }),
+      .refine((p) => FUNCTION_SMTP_PORTS.includes(p), { error: 'port_not_allowed' }),
     tls: z.enum(['tls', 'starttls']),
     username: z.string().min(1).max(256),
   }),
@@ -284,11 +284,11 @@ export const FunctionEmailSpec = z.strictObject({
       /** Deterministic per node run (`<key@remyral.workflow>`): a duplicate send after a lease loss is recognisable. */
       messageId: z.string().regex(/^<[A-Za-z0-9_.:@-]{3,200}>$/),
     })
-    .refine((m) => m.to.length + m.cc.length + m.bcc.length >= 1, { message: 'no_recipients' })
+    .refine((m) => m.to.length + m.cc.length + m.bcc.length >= 1, { error: 'no_recipients' })
     .refine((m) => m.to.length + m.cc.length + m.bcc.length <= FUNCTION_LIMITS.maxRecipients, {
-      message: 'too_many_recipients',
+      error: 'too_many_recipients',
     })
-    .refine((m) => m.text !== undefined || m.html !== undefined, { message: 'body_required' }),
+    .refine((m) => m.text !== undefined || m.html !== undefined, { error: 'body_required' }),
   timeoutSec: z.number().int().min(5).max(FUNCTION_LIMITS.maxSmtpTimeoutSec),
   egress: FunctionEgress,
 });
