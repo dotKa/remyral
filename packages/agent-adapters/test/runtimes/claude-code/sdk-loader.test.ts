@@ -58,14 +58,14 @@ describe('Claude Agent SDK loader', () => {
     const rt = runtimeDir(
       'exports',
       {
-        version: '0.3.310',
+        version: '0.3.335',
         main: 'wrong.mjs',
         exports: { '.': { types: './sdk.d.ts', default: './lib/sdk.mjs' } },
       },
       { 'lib/sdk.mjs': fakeSdk('exports-entry'), 'wrong.mjs': fakeSdk('main-entry') },
     );
     const loc = locateClaudeSdk(rt.binary, noBare);
-    expect(loc).toMatchObject({ source: 'runtime', packageDir: rt.sdkDir, sdkVersion: '0.3.310' });
+    expect(loc).toMatchObject({ source: 'runtime', packageDir: rt.sdkDir, sdkVersion: '0.3.335' });
     const sdk = (await loadClaudeAgentSdk(rt.binary, noBare)) as unknown as { marker: string };
     expect(sdk.marker).toBe('exports-entry');
   });
@@ -78,7 +78,7 @@ describe('Claude Agent SDK loader', () => {
   });
 
   it('each installed version is its own module: a rollback loads the JS that matches the CLI', async () => {
-    const a = runtimeDir('v-new', { version: '0.3.310', main: 'sdk.mjs' }, { 'sdk.mjs': fakeSdk('new') });
+    const a = runtimeDir('v-new', { version: '0.3.335', main: 'sdk.mjs' }, { 'sdk.mjs': fakeSdk('new') });
     const b = runtimeDir('v-old', { version: '0.3.296', main: 'sdk.mjs' }, { 'sdk.mjs': fakeSdk('old') });
     const first = (await loadClaudeAgentSdk(a.binary, noBare)) as unknown as { marker: string };
     const second = (await loadClaudeAgentSdk(b.binary, noBare)) as unknown as { marker: string };
@@ -90,7 +90,7 @@ describe('Claude Agent SDK loader', () => {
     () => {
       const rt = runtimeDir(
         'linked',
-        { version: '0.3.310', main: 'sdk.mjs' },
+        { version: '0.3.335', main: 'sdk.mjs' },
         { 'sdk.mjs': fakeSdk('linked') },
       );
       const bin = join(root, 'bin');
@@ -104,7 +104,7 @@ describe('Claude Agent SDK loader', () => {
   );
 
   it('never loads an entry outside the package directory', () => {
-    const rt = runtimeDir('escape', { version: '0.3.310', exports: { '.': '../../../evil.mjs' } }, {});
+    const rt = runtimeDir('escape', { version: '0.3.335', exports: { '.': '../../../evil.mjs' } }, {});
     writeFileSync(join(rt.dir, 'evil.mjs'), fakeSdk('evil'));
     expect(claudeSdkEntryFile(rt.sdkDir)).toBeUndefined();
     expect(locateClaudeSdk(rt.binary, noBare)).toBeUndefined();
@@ -162,7 +162,7 @@ describe('Claude Agent SDK loader', () => {
   it('the probe reports Claude Code as not installed (with the reason) when its SDK is missing; spawn is refused', async () => {
     const adapter = createClaudeCodeAdapter({
       binaryPath: FAKE_CLI,
-      sdkInfo: () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root }),
+      sdkInfo: () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root }),
       sdkLoader: noBare,
       stateDir: join(root, 'state'),
     });

@@ -10,7 +10,7 @@ import { setInterval } from 'node:timers';
 
 const args = process.argv.slice(2);
 if (args.includes('--version')) {
-  process.stdout.write(`${process.env.FAKE_CLAUDE_VERSION ?? '2.1.310'} (Claude Code)\n`);
+  process.stdout.write(`${process.env.FAKE_CLAUDE_VERSION ?? '2.1.335'} (Claude Code)\n`);
   process.exit(0);
 }
 if (args[0] === 'auth' && args[1] === 'status') {

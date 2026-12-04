@@ -170,7 +170,7 @@ describePosix('claude-code adapter registers the preview tools (ADR-0032)', () =
     });
     const adapter = createClaudeCodeAdapter({
       binaryPath: FAKE_CLI,
-      sdkInfo: () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root }),
+      sdkInfo: () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root }),
       sdk,
       stateDir: join(root, 'state'),
       sourceEnv: { ...process.env },

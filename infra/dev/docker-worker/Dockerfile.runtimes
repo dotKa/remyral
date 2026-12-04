@@ -19,7 +19,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends bubblewrap procps \
   && rm -rf /var/lib/apt/lists/*
 
-ARG CLAUDE_AGENT_SDK_VERSION=0.3.310
+ARG CLAUDE_AGENT_SDK_VERSION=0.3.335
 ARG CODEX_VERSION=0.173.0
 ARG PI_VERSION=1.8.0
 ARG OPENCODE_VERSION=1.19.6

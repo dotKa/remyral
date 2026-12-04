@@ -10,7 +10,7 @@ import { resumeCapability } from '../../resume-verification.js';
 import { CLAUDE_AGENT_SDK_PIN, CLAUDE_CODE_CLI_PIN } from './pins.js';
 
 const LIVE_PENDING =
-  'adapter mapping contract-tested against fakes built from the pinned SDK 0.3.310 typings (2026-10-26); ' +
+  'adapter mapping contract-tested against fakes built from the pinned SDK 0.3.335 typings (2026-12-04); ' +
   'live run against a model pending (REMYRAL_LIVE_RUNTIMES=1)';
 
 /**

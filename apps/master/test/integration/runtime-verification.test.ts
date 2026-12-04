@@ -587,7 +587,7 @@ describeIntegration(
     });
 
     it('Claude Code on a non-pinned agent SDK: the op, the evidence and ASSIGN_JOB use the probe version', async () => {
-      const CC_REV = 'claude-code-adapter/1+sdk0.3.310';
+      const CC_REV = 'claude-code-adapter/1+sdk0.3.335';
       const PROBE = '2.1.320+sdk.0.3.320';
       const x = w(1);
       x.raw.sendJson(
@@ -602,7 +602,7 @@ describeIntegration(
                 installed: true,
                 authenticated: 'yes',
                 capabilities: UNVERIFIED,
-                pinnedVersion: '2.1.310',
+                pinnedVersion: '2.1.335',
                 pinStatus: 'mismatch',
                 verification: { adapterVersion: CC_REV, declared: DECLARED },
               },

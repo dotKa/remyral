@@ -126,7 +126,7 @@ describe('runtime package versions', () => {
     expect(runtimePackageVersion('codex', '0.164.0')).toBe('0.164.0');
     expect(runtimePackageVersion('pi', '1.4.0')).toBe('1.4.0');
     // Claude Code: the agent SDK of the pinned SDK line with the CLI's patch (confirmed by the master).
-    expect(RUNTIME_PINS['claude-code'].packageVersion).toBe('0.3.310');
+    expect(RUNTIME_PINS['claude-code'].packageVersion).toBe('0.3.335');
     expect(runtimePackageVersion('claude-code', '2.1.309')).toBe('0.3.309');
     expect(runtimePackageVersion('claude-code', '2.2.0')).toBeNull();
     expect(runtimePackageVersion('claude-code', 'x')).toBeNull();

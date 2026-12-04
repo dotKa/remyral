@@ -1,6 +1,6 @@
 /**
  * Credential-free smoke tests against the real pinned runtime: the bundled
- * Claude Code 2.1.310 binary of `@anthropic-ai/claude-agent-sdk@0.3.310`.
+ * Claude Code 2.1.335 binary of `@anthropic-ai/claude-agent-sdk@0.3.335`.
  * No prompt is ever sent (the CLI starts and answers the SDK `initialize`
  * control request, which needs no login), HOME is a throw-away directory.
  */
@@ -124,7 +124,7 @@ function alive(pid: number): boolean {
 
 d('claude-code real binary (no login, no prompt)', { timeout: 60_000 }, () => {
   it('SDK pin and bundled CLI pin agree', () => {
-    expect(info.sdkVersion).toBe('0.3.310');
+    expect(info.sdkVersion).toBe('0.3.335');
     expect(info.claudeCodeVersion).toBe(CLAUDE_CODE_CLI_PIN);
   });
 

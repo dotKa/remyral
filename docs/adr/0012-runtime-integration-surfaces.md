@@ -12,7 +12,7 @@ ROADMAP suggested: OpenHands API/SDK; Claude Code and Codex via pinned ACP adapt
 | Runtime | Surface | Pin |
 |---|---|---|
 | OpenHands | Agent Server REST + WebSocket; one server per job bound to 127.0.0.1 with a random session key; Docker sandbox per job on Linux | ==1.54.0 |
-| Claude Code | Claude Agent SDK `query()` in-process (streaming input, `canUseTool`, `interrupt()`), always with explicit `permissionMode`, `settingSources: []`, bypass disabled | `@anthropic-ai/claude-agent-sdk@0.3.310` |
+| Claude Code | Claude Agent SDK `query()` in-process (streaming input, `canUseTool`, `interrupt()`), always with explicit `permissionMode`, `settingSources: []`, bypass disabled | `@anthropic-ai/claude-agent-sdk@0.3.335` |
 | Codex | `codex app-server` over stdio (JSON-RPC), protocol types generated from the pinned binary; `codex exec --json` only for pre-authorised no-approval jobs | `@openai/codex@0.173.0` |
 | Pi | `pi --mode rpc` over stdio + our permission-gate extension (deny on timeout/error), `--no-context-files` for untrusted repos | `@earendil-works/pi-coding-agent@1.8.0` |
 | OpenCode | `opencode serve --hostname 127.0.0.1` with per-job `OPENCODE_SERVER_PASSWORD`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` and a complete `OPENCODE_PERMISSION`; SDK client | `opencode-ai@1.19.6` |
@@ -78,6 +78,21 @@ under `infra/worker/runtimes/<rt>/previous/` as the one allowed downgrade):
 
 Capabilities stay as before: `supported` / `degraded` only where the contract kit ran on the pin (Pi and OpenCode on
 darwin-arm64), `unverified` elsewhere; Claude Code and Codex still wait for the credentialed live run.
+
+## Amendment 2026-12-04: Claude Code pin moved to SDK 0.3.335 / CLI 2.1.335
+
+Claude Code SDK `0.3.310` / CLI `2.1.310` → SDK `0.3.335` / CLI `2.1.335` (the SDK's `claudeCodeVersion`; the
+CLI and SDK stay one pair, as before) through `scripts/release/promote-runtime-pin.mjs` (lock generated from the
+0.3.310 lock with `npm install --package-lock-only --ignore-scripts`, every package older than 24 h; only the SDK and
+its platform packages move; 0.3.336 was younger). `packages/agent-adapters` depends on the same SDK version.
+The only change the adapter needed: `Query.setPermissionMode()` resolves with `{ mode }`, the mode in effect, since
+0.3.332, and a mode other than the requested one is now reported as `partial`. The other breaking SDK changes
+(`mcpServersDelivery` default `'initialize'`, hook options as arrays, `createSdkMcpServer()` servers inside an
+agent's `mcpServers`, sandboxed Bash no longer auto-approved without `autoAllowBashIfSandboxed`) do not touch the
+adapter: it runs the bundled CLI of the same version, passes hooks as arrays, registers its in-process servers in the
+top-level `mcpServers` and already sets `autoAllowBashIfSandboxed: false`. Contract suite on the SDK-typed fake and
+the real bundled-CLI smoke (no login) passed on darwin-arm64. Capabilities stay `unverified` until the credentialed
+live run. Details: docs/compat/claude-code.md §1.
 
 ## Amendment 2026-12-04: Codex pin moved to 0.173.0
 

@@ -104,7 +104,7 @@ const claudeScript: FakeTurnScript = (prompt, turn) =>
       ? basicTurn(prompt, turn)
       : approvalTurn(prompt, turn);
 
-const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root });
+const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
 
 const RUNTIMES: Record<
   RuntimeKind,
@@ -319,7 +319,7 @@ describe('declared tables (the ceiling evidence may lift to)', () => {
       await import('../src/index.js');
     const key = { os: 'win32', arch: 'x64' } as const;
     const statics = {
-      'claude-code': claudeCodeCapabilities({ runtime: 'claude-code', version: '2.1.310', ...key }),
+      'claude-code': claudeCodeCapabilities({ runtime: 'claude-code', version: '2.1.335', ...key }),
       codex: codexCapabilities({ runtime: 'codex', version: '0.173.0', ...key }),
       pi: piCapabilities('1.8.0', key.os, key.arch),
       opencode: opencodeCapabilities('1.19.6', key.os, key.arch),
