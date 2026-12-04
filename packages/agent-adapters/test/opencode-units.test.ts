@@ -272,12 +272,12 @@ describe('OpenCode client route allowlist and SSE parsing', () => {
 
 describe('OpenCode capabilities (ADR-0008)', () => {
   it('tested platform: native approval degraded by the password exposure; others unverified', () => {
-    const tested = opencodeCapabilities('1.19.4', 'darwin', 'arm64').capabilities;
+    const tested = opencodeCapabilities('1.19.6', 'darwin', 'arm64').capabilities;
     expect(tested.cancel.status).toBe('supported');
     expect(tested.approval.status).toBe('degraded');
     expect(tested.approval.reason).toContain('password');
     expect(tested.artifacts.status).toBe('unsupported');
-    const win = opencodeCapabilities('1.19.4', 'win32', 'x64').capabilities;
+    const win = opencodeCapabilities('1.19.6', 'win32', 'x64').capabilities;
     expect(win.streaming.status).toBe('unverified');
     const drift = opencodeCapabilities('1.18.35', 'darwin', 'arm64').capabilities;
     expect(Object.values(drift).every((c) => c.status === 'unverified' || c.status === 'unsupported')).toBe(

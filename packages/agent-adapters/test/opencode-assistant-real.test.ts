@@ -1,6 +1,6 @@
 /**
  * Real-binary tests of the OpenCode assistant engine (no credentials, no model, no external network): the
- * pinned `opencode` 1.19.4 server talks to a scripted OpenAI-compatible provider on 127.0.0.1
+ * pinned `opencode` 1.19.6 server talks to a scripted OpenAI-compatible provider on 127.0.0.1
  * (fixtures/opencode/fake-assistant-provider.mjs), which records every model request. They prove, against the
  * real runtime, that the model is offered the platform tools only, that a tool call reaches the engine's relay
  * through the loopback MCP endpoint, and that the answer streams.
@@ -113,7 +113,7 @@ function options(): AssistantSessionOptions {
   };
 }
 
-describe.skipIf(!enabled)('OpenCode assistant engine (real 1.19.4 binary)', { timeout: 240_000 }, () => {
+describe.skipIf(!enabled)('OpenCode assistant engine (real 1.19.6 binary)', { timeout: 240_000 }, () => {
   let session: AssistantSession | undefined;
 
   afterAll(async () => {

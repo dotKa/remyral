@@ -4,7 +4,7 @@
 // `serve`). It serves the subset of the HTTP API the adapter uses and emits the
 // `/event` frames recorded from the pinned binary (fixtures/opencode/transcripts,
 // 2026-10-13, scripted provider). Behaviour switches (env):
-//   FAKE_OC_VERSION       version to report (default 1.19.4)
+//   FAKE_OC_VERSION       version to report (default 1.19.6)
 //   FAKE_OC_FAIL_OPEN=1   ignore OPENCODE_SERVER_PASSWORD (fail-open server)
 //   FAKE_OC_DRIFT=1       effective config reports bash=allow (repo config leaked through)
 //   FAKE_OC_LAUNCH_LOG    file: one JSON line per `serve` start ({ configContent })
@@ -19,7 +19,7 @@ import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync }
 import { createServer } from 'node:http';
 
 const argv = process.argv.slice(2);
-const VERSION = process.env.FAKE_OC_VERSION ?? '1.19.4';
+const VERSION = process.env.FAKE_OC_VERSION ?? '1.19.6';
 if (argv.includes('--version')) {
   process.stdout.write(`${VERSION}\n`);
   process.exit(0);

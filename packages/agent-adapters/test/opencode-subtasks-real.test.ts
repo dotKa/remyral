@@ -1,5 +1,5 @@
 /**
- * p11-fixes-a: OpenCode 1.19.4 sub-job tools against the REAL binary (opt-in, REMYRAL_OPENCODE_BIN; no credentials, no
+ * p11-fixes-a: OpenCode 1.19.6 sub-job tools against the REAL binary (opt-in, REMYRAL_OPENCODE_BIN; no credentials, no
  * external network): the scripted provider (fixtures/opencode/fake-provider.mjs, `faux:subtask:<waitSec>`) calls the
  * `remyral-subtasks_request_subtask` tool that OpenCode offers from the local MCP server it started itself (the OpenCode
  * binary in Bun mode running the adapter's script); the call is relayed through files in the attempt's state dir to
@@ -80,7 +80,7 @@ function host(holdMs = 0) {
   return { h, calls };
 }
 
-describe.skipIf(!enabled)('opencode 1.19.4 real binary: sub-job tools (local MCP + file relay)', () => {
+describe.skipIf(!enabled)('opencode 1.19.6 real binary: sub-job tools (local MCP + file relay)', () => {
   it(
     'offers the tools, relays a call to the host and returns its text; no permission prompt',
     { timeout: 180_000 },

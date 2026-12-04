@@ -6,6 +6,13 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Changed
+
+- The OpenCode runtime pin moved from 1.19.4 to 1.19.6 (upstream fixes: a failed TUI worker request no longer
+  hangs, oversized image histories and too-large request bodies no longer fail the turn). Machines keep the OpenCode
+  they have until the owner installs the new pin through a worker release; the previous pin (1.19.4) stays
+  installable.
+
 ### Security
 
 - The Pi runtime pin moved from 1.6.0 to 1.8.0, which removes the cross-spawn (critical) and minimatch advisories of

@@ -4,7 +4,7 @@
 // engine uses, `/event` frames shaped like the pinned binary's, and — for `faux:tool` — an MCP client that calls
 // the engine's loopback endpoint exactly as the configured `remote` MCP server (URL and `{env:…}` header from
 // OPENCODE_CONFIG_CONTENT). Switches (env):
-//   FAKE_OC_VERSION       version to report (default 1.19.4)
+//   FAKE_OC_VERSION       version to report (default 1.19.6)
 //   FAKE_OC_ENV_FILE      write {argv, env (OPENCODE_*, XDG_*, HOME; secrets as "set"), tokenSet} there
 //   FAKE_OC_DRIFT=1       effective config reports permission bash=allow
 // Scenarios (marker in the prompt): faux:tool  faux:hang  faux:crash  faux:foreign  faux:secret  (default: text)
@@ -13,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 const argv = process.argv.slice(2);
-const VERSION = process.env.FAKE_OC_VERSION ?? '1.19.4';
+const VERSION = process.env.FAKE_OC_VERSION ?? '1.19.6';
 if (argv.includes('--version')) {
   process.stdout.write(`${VERSION}\n`);
   process.exit(0);

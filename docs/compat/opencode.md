@@ -13,6 +13,17 @@ Evidence labels:
 
 ## 1. Pinned versions
 
+**Pin moved 2026-12-04: `opencode-ai@1.19.6`** (released 2026-11-17; lock generated with every package older than
+the 24 h minimum release age). Release notes 1.19.5–1.19.6 read: a failed TUI worker request now returns an error
+instead of hanging; when the images in a session's history pass 25 MiB the oldest are replaced with a placeholder; a
+provider error for a too-large request body now starts compaction and a retry; the desktop app offers the upgrade to
+OpenCode 2.0 (desktop only, downloaded in the background and installed on request — the server keeps
+`OPENCODE_DISABLE_AUTOUPDATE=1` and the worker installs exact pins). Nothing touches `serve`, Basic auth, the
+`/event` stream, the permission API or the config the adapter writes. `opencode-real` (contract kit + smoke,
+scripted provider), `opencode-assistant-real` and `opencode-subtasks-real` passed on darwin-arm64 (34 tests; the
+opt-in long-call case was not run); only version strings changed in the tests. The 1.19.4 lock is kept under
+`infra/worker/runtimes/opencode/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-10-26 (p17-pin-bump): `opencode-ai@1.19.4`.** Release notes 1.19.1–1.19.4: session sharing removed
 (the adapter already sets `share: "disabled"`, which 1.19.4 still accepts), 1.x update channel, reasoning variants, Bun
 1.4.4 security fixes. `opencode-real` (contract kit + smoke, scripted provider), `opencode-assistant-real` and

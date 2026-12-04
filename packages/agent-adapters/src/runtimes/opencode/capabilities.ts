@@ -9,7 +9,7 @@ import {
 } from '../../capabilities.js';
 import { platformKey } from '../common/platform.js';
 
-export const OPENCODE_PINNED_VERSION = '1.19.4';
+export const OPENCODE_PINNED_VERSION = '1.19.6';
 
 /**
  * (os-arch) tuples on which the contract kit passed against the pinned
@@ -17,7 +17,7 @@ export const OPENCODE_PINNED_VERSION = '1.19.4';
  * provider on loopback, no credentials), with the date (ADR-0008).
  */
 export const OPENCODE_CONTRACT_TESTED: Readonly<Partial<Record<`${OsFamilyT}-${ArchT}`, string>>> = {
-  'darwin-arm64': '2026-10-26',
+  'darwin-arm64': '2026-12-04',
 };
 
 const ARTIFACTS: CapabilityEntry = {
@@ -25,7 +25,7 @@ const ARTIFACTS: CapabilityEntry = {
   reason: 'the adapter exports no runtime artifacts; the worker collects the workspace git diff itself',
 };
 
-/** Capability decisions for OpenCode 1.19.4 (docs/design/p3-adapter-pi-opencode.md §6.4). */
+/** Capability decisions for OpenCode 1.19.6 (docs/design/p3-adapter-pi-opencode.md §6.4). */
 export const OPENCODE_TESTED_CAPABILITIES: Readonly<Record<AdapterCapability, CapabilityEntry>> = {
   streaming: {
     status: 'supported',
