@@ -20,7 +20,7 @@ const scripts: Record<ContractScenario, FakeTurnScript> = {
 };
 
 const stateDir = mkdtempSync(join(tmpdir(), 'remyral-claude-contract-'));
-const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: stateDir });
+const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: stateDir });
 
 const posix = process.platform !== 'win32';
 
@@ -30,7 +30,7 @@ const posix = process.platform !== 'win32';
 // A suite with no tests fails the run; on Windows it is reported as skipped instead.
 describe.skipIf(!posix)('claude-code contract (POSIX: the fake CLI is a shebang script)', () => {
   defineAdapterContractSuite(
-    'claude-code (fake SDK typed by sdk.d.ts 0.3.310, real owned CLI process, secret-ref)',
+    'claude-code (fake SDK typed by sdk.d.ts 0.3.335, real owned CLI process, secret-ref)',
     (scenario) =>
       createClaudeCodeAdapter({
         authMode: 'secret-ref',

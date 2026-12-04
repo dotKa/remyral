@@ -19,7 +19,7 @@ lease with a typed reason that is shown on the job (`GET /jobs/:id` → transiti
 | --- | --- | --- | --- |
 | Pi | `@earendil-works/pi-coding-agent@1.8.0` | real adapter | macOS arm64 (scripted provider) |
 | OpenCode | `opencode-ai@1.19.6` | real adapter | macOS arm64 (scripted provider) |
-| Claude Code | `@anthropic-ai/claude-agent-sdk@0.3.310` (bundles CLI 2.1.310) | real adapter | **none yet**: every core capability is `unverified` until the live run with credentials |
+| Claude Code | `@anthropic-ai/claude-agent-sdk@0.3.335` (bundles CLI 2.1.335) | real adapter | **none yet**: every core capability is `unverified` until the live run with credentials |
 | Codex | `@openai/codex@0.173.0` | real adapter | **none yet**: every core capability is `unverified` until the live run with credentials |
 
 On any other OS/arch (Linux, Windows, Raspberry Pi) — and for Claude Code and Codex everywhere — the

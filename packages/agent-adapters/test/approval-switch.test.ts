@@ -22,6 +22,7 @@ import {
 } from '../src/index.js';
 import { collectUntilStopped, readUntil } from '../src/testing/index.js';
 import { FAKE_CLI, FakeClaudeSdk, type FakeTurnScript } from './fixtures/claude-code/fake-sdk.js';
+import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk';
 import { assistantText } from './fixtures/claude-code/sdk-messages.js';
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
@@ -71,11 +72,15 @@ describePosix('Claude Code: live permission mode (SDK Query.setPermissionMode)',
     };
   }
 
-  async function run(start: SpawnContext['approvalPolicy'], refuse = false) {
-    const sdk = new FakeClaudeSdk({ script: pausedTool, refuseSetPermissionMode: refuse });
+  async function run(start: SpawnContext['approvalPolicy'], refuse = false, answer?: PermissionMode) {
+    const sdk = new FakeClaudeSdk({
+      script: pausedTool,
+      refuseSetPermissionMode: refuse,
+      ...(answer === undefined ? {} : { answerPermissionMode: answer }),
+    });
     const adapter = createClaudeCodeAdapter({
       binaryPath: FAKE_CLI,
-      sdkInfo: () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root }),
+      sdkInfo: () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root }),
       sdk,
       stateDir: join(root, 'state'),
       sourceEnv: { ...process.env, ANTHROPIC_API_KEY: 'k' },
@@ -125,6 +130,14 @@ describePosix('Claude Code: live permission mode (SDK Query.setPermissionMode)',
     const r = await adapter.setApprovalPolicy(ref, 'ask-all');
     expect(r.application).toBe('partial');
     expect(r.detail).toContain('refused');
+  });
+
+  it('a CLI that answers another mode than the one asked for is reported as partial (SDK 0.3.332+)', async () => {
+    const { adapter, sdk, ref } = await run('ask-sensitive', false, 'default');
+    const r = await adapter.setApprovalPolicy(ref, 'deny-sensitive');
+    expect(sdk.queries[0]?.permissionModes).toEqual(['dontAsk']);
+    expect(r.application).toBe('partial');
+    expect(r.detail).toContain('switched to permission mode default, not the requested dontAsk');
   });
 });
 

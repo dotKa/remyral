@@ -1,8 +1,8 @@
 # Claude Code runtime image. The adapter drives the Agent SDK in the worker process
 # (ADR-0012); the SDK spawns the CLI, and that CLI process is what runs in this
 # container (SDK custom-spawn option → SandboxRunner.confiner; wiring is
-# p3-adapter-claude). CLI 2.1.310 is the one bundled with
-# @anthropic-ai/claude-agent-sdk@0.3.310. Build status: UNVERIFIED.
+# p3-adapter-claude). CLI 2.1.335 is the one bundled with
+# @anthropic-ai/claude-agent-sdk@0.3.335. Build status: UNVERIFIED.
 # p7-supply-chain: installs the Agent SDK pin (apps/worker/src/runtimes/pins.ts) from the committed
 # package-lock.json (`npm ci`, integrity-checked, no install scripts) and exposes its bundled platform CLI
 # as `claude` (as in infra/dev/docker-worker/Dockerfile.runtimes) — the same bytes the worker's SDK runs.

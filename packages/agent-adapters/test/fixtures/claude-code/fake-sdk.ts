@@ -90,6 +90,8 @@ export interface FakeSdkOptions {
   readonly echoUserMessageUuids?: boolean;
   /** p6-approval-mode-switch: make `setPermissionMode` reject (a CLI that refuses the switch). */
   readonly refuseSetPermissionMode?: boolean;
+  /** SDK 0.3.332+: `setPermissionMode` resolves with `{ mode }`, the mode in effect; this makes it answer another one. */
+  readonly answerPermissionMode?: PermissionMode;
   /**
    * p22-runtime-diagnostics: the CLI dies during start-up — killed with `signal` (default SIGKILL) and
    * `initializationResult()` rejects with `message`, the way the real SDK reports a CLI that exited before init.
@@ -194,13 +196,14 @@ export class FakeQuery implements ClaudeQueryLike {
       this.cli.kill(fail.signal ?? 'SIGKILL');
       throw new Error(fail.message);
     }
-    return { claude_code_version: '2.1.310' };
+    return { claude_code_version: '2.1.335' };
   }
 
-  async setPermissionMode(mode: PermissionMode): Promise<void> {
+  async setPermissionMode(mode: PermissionMode): Promise<{ mode: PermissionMode }> {
     await new Promise((r) => setTimeout(r, 1));
     if (this.opts.refuseSetPermissionMode === true) throw new Error('mode change refused by the CLI');
     this.permissionModes.push(mode);
+    return { mode: this.opts.answerPermissionMode ?? mode };
   }
 
   async interrupt(): Promise<unknown> {

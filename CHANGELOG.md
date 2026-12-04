@@ -8,6 +8,10 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Changed
 
+- The Claude Code runtime pin moved from Agent SDK 0.3.310 / CLI 2.1.310 to Agent SDK 0.3.335 / CLI 2.1.335. A live
+  approval-mode switch that Claude Code answers with another permission mode than the one asked for is now reported
+  as partial. Machines keep the Claude Code they have until the owner installs the new pin through a worker release;
+  the previous pin (2.1.310) stays installable.
 - The Codex runtime pin moved from 0.164.0 to 0.173.0; the vendored app-server protocol types were regenerated from
   the new binary. Machines keep the Codex they have until the owner installs the new pin through a worker release; the
   previous pin (0.164.0) stays installable.

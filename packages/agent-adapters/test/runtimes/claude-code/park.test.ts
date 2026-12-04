@@ -24,7 +24,7 @@ import {
 /** p10-approval-pause: park a stopped Claude Code session and resume it from a new adapter instance. */
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 const root = mkdtempSync(join(tmpdir(), 'remyral-claude-park-'));
-const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root });
+const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });

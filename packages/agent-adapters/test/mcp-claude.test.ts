@@ -23,7 +23,7 @@ import { MCP_TOKEN, mcpDelivery, mcpStdioDelivery } from './helpers/mcp.js';
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 const root = mkdtempSync(join(tmpdir(), 'remyral-claude-mcp-'));
-const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root });
+const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
 const opened: { adapter: ClaudeCodeAdapter; ref: SessionRef }[] = [];
 afterEach(async () => {
   for (const { adapter, ref } of opened.splice(0)) await adapter.cleanup(ref);

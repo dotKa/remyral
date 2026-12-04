@@ -53,7 +53,7 @@ describePosix('Claude Code readUsage names the account', () => {
   afterAll(() => {
     rmSync(root, { recursive: true, force: true });
   });
-  const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root });
+  const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
   const usage = {
     subscription_type: 'max',
     rate_limits_available: true,
@@ -71,7 +71,7 @@ describePosix('Claude Code readUsage names the account', () => {
         return {
           interrupt: () => Promise.resolve(),
           close: () => undefined,
-          initializationResult: () => Promise.resolve({ claude_code_version: '2.1.310', account } as never),
+          initializationResult: () => Promise.resolve({ claude_code_version: '2.1.335', account } as never),
           usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: () => Promise.resolve(usage),
           async *[Symbol.asyncIterator]() {
             // no messages

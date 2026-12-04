@@ -38,12 +38,12 @@ describe('third-party notice (unit)', () => {
     const inputs = {
       'src/bin.ts': {},
       '../../node_modules/.pnpm/ws@8.22.0/node_modules/ws/lib/websocket.js': {},
-      '../../node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@0.3.310/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs':
+      '../../node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@0.3.335/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs':
         {},
       'node_modules\\@anthropic-ai\\sdk\\index.js': {},
     };
     expect(tp.forbiddenInputs({ inputs })).toEqual([
-      '../../node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@0.3.310/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs',
+      '../../node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@0.3.335/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs',
       'node_modules\\@anthropic-ai\\sdk\\index.js',
     ]);
   });

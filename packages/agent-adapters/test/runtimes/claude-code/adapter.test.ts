@@ -32,7 +32,7 @@ import {
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 const root = mkdtempSync(join(tmpdir(), 'remyral-claude-unit-'));
-const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root });
+const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
 
 const opened: { adapter: ClaudeCodeAdapter; ref: SessionRef }[] = [];
 afterEach(async () => {
@@ -720,7 +720,7 @@ describePosix('claude-code adapter: version gate (ADR-0012 rule 1)', () => {
   it('on the pin, artifacts are unsupported (worker git diff) and nothing is claimed supported', async () => {
     const { adapter } = make({ script: basicTurn });
     const probe = await adapter.probe();
-    expect(probe.version).toBe('2.1.310');
+    expect(probe.version).toBe('2.1.335');
     expect(probe.versionMatchesPin).toBe(true);
     expect(probe.capabilities.capabilities.artifacts.status).toBe('unsupported');
     for (const entry of Object.values(probe.capabilities.capabilities))

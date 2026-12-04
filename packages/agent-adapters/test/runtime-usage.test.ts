@@ -331,7 +331,7 @@ describePosix('Claude Code adapter: readUsage', () => {
   afterAll(() => {
     rmSync(root, { recursive: true, force: true });
   });
-  const sdkInfo = () => ({ sdkVersion: '0.3.310', claudeCodeVersion: '2.1.310', packageDir: root });
+  const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
 
   function usageSdk(
     answer: unknown,
@@ -348,7 +348,7 @@ describePosix('Claude Code adapter: readUsage', () => {
           close: () => {
             calls.closed += 1;
           },
-          initializationResult: () => Promise.resolve({ claude_code_version: '2.1.310' }),
+          initializationResult: () => Promise.resolve({ claude_code_version: '2.1.335' }),
           usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: (o?: { skipBehaviors?: boolean }) =>
             Promise.resolve(o?.skipBehaviors === true ? answer : null),
           async *[Symbol.asyncIterator]() {

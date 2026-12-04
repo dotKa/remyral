@@ -1,16 +1,16 @@
 {
   "$comment": "Published checksums of the four pinned agent runtimes (p7-supply-chain, T-SUP-1; ADR-0023 removed OpenHands and its PyPI/OCI pins). npm: the registry's dist.integrity of the pinned top-level package (transitive and platform packages: the committed package-lock.json next to each image). Checked offline against pins/locks/docs and, with --online, against the registry: node scripts/security/runtime-pins.mjs [--online]. Captured 2026-10-14; bumped 2026-10-26 (p17-pin-bump, registry dist.integrity re-read).",
   "claude-code": {
-    "version": "2.1.310",
+    "version": "2.1.335",
     "npm": {
       "name": "@anthropic-ai/claude-agent-sdk",
-      "version": "0.3.310",
-      "integrity": "sha512-fo+sr+9Ks73P001f6XKRQlyzfIBAJMgXArLUkH5Tu98NikRDZeGtFQVj23d5/hj2ijpFgzffrr4fHywY9qUkoQ=="
+      "version": "0.3.335",
+      "integrity": "sha512-cYuKRcy5nBSUQiMrEj8RT49jF32Fzya2iZgZXOA0/DGJlizp8ydfz1ACS9ro/wDrHmZIBUko94BmKKVBFJYJVw=="
     },
     "optionalCli": {
       "name": "@anthropic-ai/claude-code",
-      "version": "2.1.310",
-      "integrity": "sha512-EySpBwaocdU1nc9r7JH+GOlnMsbXc764d3HX7NL8fr7qqdxz2MiXI9hqf/rzeE/XgU23HHFltIqhb+Fq6G1CVw=="
+      "version": "2.1.335",
+      "integrity": "sha512-Qb50mxoSHSeRa9VURK2MSGXjPG6EhSwySz3pkE7+PpOpmLe0v9/PN1n45eNPruJfJK/oTcu3BsxWFuknr7MZEg=="
     }
   },
   "codex": {

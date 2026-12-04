@@ -175,8 +175,11 @@ const EXIT_SETTLE_MS = 2_000;
 export interface ClaudeQueryLike extends AsyncIterable<SDKMessage> {
   interrupt(): Promise<unknown>;
   close(): void;
-  /** p6-approval-mode-switch: `Query.setPermissionMode` (sdk.d.ts 0.3.296, streaming input mode). */
-  setPermissionMode?(mode: PermissionMode): Promise<void>;
+  /**
+   * p6-approval-mode-switch: `Query.setPermissionMode` (sdk.d.ts 0.3.296, streaming input mode). Since SDK 0.3.332 it
+   * resolves with `{ mode }`, the mode now in effect (which can differ from the one asked for), or `undefined`.
+   */
+  setPermissionMode?(mode: PermissionMode): Promise<{ mode?: PermissionMode } | undefined>;
   /**
    * p22-assistant-tools: `Query.mcpServerStatus` (sdk.d.ts 0.3.310): the connection state of every configured MCP
    * server (`connected` | `failed` | `needs-auth` | `pending` | `disabled`). Optional: a fake may not have it.
@@ -1549,14 +1552,22 @@ export class ClaudeCodeAdapter implements AgentAdapter {
           detail: `Claude Code cannot change its permission mode in this session (it stays ${current}); the worker's gate follows the new mode for calls it is asked about.`,
         };
       }
+      let effective: PermissionMode;
       try {
-        await q.setPermissionMode(target);
-        s.cliMode = target;
+        // SDK 0.3.332+: resolves with the mode now in effect, which can differ from the one asked for.
+        effective = (await q.setPermissionMode(target))?.mode ?? target;
+        s.cliMode = effective;
       } catch (err) {
         const why = boundedText(err instanceof Error ? err.message : String(err), s.ctx.secretEnv, 300);
         return {
           application: 'partial',
           detail: `Claude Code refused to switch from ${current} to ${target} (${why}); calls it runs without asking are not stopped — cancel the job if the new mode must apply now.`,
+        };
+      }
+      if (effective !== target) {
+        return {
+          application: 'partial',
+          detail: `Claude Code switched to permission mode ${effective}, not the requested ${target}; calls it runs without asking are not stopped — cancel the job if the new mode must apply now.`,
         };
       }
     }

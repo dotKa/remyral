@@ -19,6 +19,33 @@
 
 ## 1. Pinned versions
 
+**Pin moved 2026-12-04: `@anthropic-ai/claude-agent-sdk@0.3.335` (`claudeCodeVersion` 2.1.335).** 0.3.335 was
+published 2026-12-02 (0.3.336 of 2026-12-03 was younger than the 24 h minimum release age when the lock was
+generated); `@anthropic-ai/claude-code@2.1.335` is the matching standalone CLI recorded in
+`runtime-checksums.json`. The image lock was regenerated from the 0.3.310 lock, so only the SDK and its eight
+platform packages move; the peer tree (`@anthropic-ai/sdk`, MCP SDK, `hono`, `zod`) is unchanged. The SDK
+CHANGELOG 0.3.311–0.3.335 and the CLI CHANGELOG 2.1.311–2.1.335 were read. No export of `sdk.d.ts` was removed.
+Breaking changes and how they meet the adapter:
+- 0.3.332 `Query.setPermissionMode()` resolves with `{ mode }` (the mode in effect) or `undefined`: the adapter's
+  query type follows it, and a CLI that answers another mode than the requested one now makes the approval switch
+  `partial` instead of `live` (new case in `approval-switch.test.ts`).
+- 0.3.333 `mcpServersDelivery` defaults to `'initialize'` (needs CLI ≥ 2.1.326): the adapter always runs the CLI of
+  the same pin, so nothing changes.
+- 0.3.327 hook options must be arrays, and options that can't be serialised are refused: the MCP hooks are arrays of
+  callbacks, the options are plain data. `createSdkMcpServer()` servers inside an agent's `mcpServers` are
+  deprecated: the adapter registers its in-process servers in the top-level `mcpServers` only.
+- 0.3.325 the `sandbox` option no longer auto-approves sandboxed Bash unless `autoAllowBashIfSandboxed: true`: the
+  adapter already sets it to `false` and decides every call through `canUseTool`.
+- 0.3.317 `FileReadOutput` lost its `file_unchanged` variant (`sdk-tools.d.ts`): not used by the adapter.
+Other behaviour worth knowing: auto-compact defaults to about 400K on most 1M-context models (0.3.334), SDK sessions
+end background commands once the host is gone (CLI 2.1.33x, stream-json `keep_alive` lines), a failing permission
+check after a `PreToolUse` allow now goes to `canUseTool` (0.3.323). The contract suite (fake SDK typed by the
+installed 0.3.335) and the real bundled-CLI smoke (no login: version gate, hostile project settings, confined spawn)
+passed on darwin-arm64; `npm ci --ignore-scripts` of the committed image lock installs SDK 0.3.335 whose bundled
+binary reports `2.1.335 (Claude Code)`. The credentialed `live` / `resume-live` suites were not run (no
+credentials), so every capability stays `unverified`. The 0.3.310 lock is kept under
+`infra/worker/runtimes/claude-code/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-10-26 (p17-pin-bump): `@anthropic-ai/claude-agent-sdk@0.3.310` (`claudeCodeVersion` 2.1.310).**
 `sdk.d.ts`, `agentSdkTypes.d.ts`, `core.d.ts` diffed against 0.3.296: comment changes and additive fields only (wider
 string unions, new optional members); CLI CHANGELOG 2.1.297–2.1.310 has no change to the SDK surface the adapter uses.

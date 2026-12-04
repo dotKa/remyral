@@ -44,7 +44,7 @@ describe('CLI runtime detection', () => {
     expect(report.pin).toBe(RUNTIME_PINS['claude-code'].version);
     for (const c of Capability.options) {
       expect(report.capabilities.capabilities[c]).toMatchObject({ status: 'unverified' });
-      expect(report.capabilities.capabilities[c]?.note).toMatch(/^pinMismatch: 2\.1\.281 != pin 2\.1\.310/);
+      expect(report.capabilities.capabilities[c]?.note).toMatch(/^pinMismatch: 2\.1\.281 != pin 2\.1\.335/);
     }
     expect(report.notes.some((n) => n.startsWith('pinMismatch'))).toBe(true);
     expect(problems).toMatchObject([{ code: 'runtime.pin_mismatch', severity: 'warning' }]);

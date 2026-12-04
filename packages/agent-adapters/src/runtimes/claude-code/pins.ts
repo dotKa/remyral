@@ -4,8 +4,8 @@
  * and resolves that platform binary. The capability key uses the CLI version
  * (what `claude --version` and the worker probe report).
  */
-export const CLAUDE_AGENT_SDK_PIN = '0.3.310';
-export const CLAUDE_CODE_CLI_PIN = '2.1.310';
+export const CLAUDE_AGENT_SDK_PIN = '0.3.335';
+export const CLAUDE_CODE_CLI_PIN = '2.1.335';
 
 /** Env names that carry an Anthropic-side provider credential (ADR-0014 local-login refuses them). */
 export const CLAUDE_PROVIDER_CREDENTIAL_ENV: readonly string[] = [
