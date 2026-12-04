@@ -18,6 +18,9 @@ import { FileSecretStore } from '../src/secrets/store.js';
 import { MemoryTransport } from '../src/transport/memory.js';
 import { captureLines, nodeOps, pathHost, tempDir } from './helpers.js';
 
+// The daemon's start (store, device key, vault, …) can take seconds on a busy Windows runner.
+const START = { timeout: 15_000 };
+
 const VALUE = 'sk-or-v1-0123456789abcdefLIVESECRET';
 
 function master(type: string, payload: unknown, workerId = 'w-1'): MasterToWorker {
@@ -67,7 +70,7 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
     });
     await vi.waitFor(() => {
       expect(daemon).toBeDefined();
-    });
+    }, START);
     transport.emit({ kind: 'connected', enrolled: false });
     transport.emit({
       kind: 'message',
