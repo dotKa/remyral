@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { createLogger } from '@remyral/observability';
 import type { OpsCommandPayload } from '@remyral/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SandboxSettings } from '../src/sandbox/config.js';
 import { SandboxUnavailableError } from '../src/sandbox/errors.js';
 import { createSandboxRunners } from '../src/sandbox/factory.js';
@@ -1100,6 +1100,69 @@ describe('worker token privileges and self-test freshness (p9-windows-slots-serv
     expect(runners.windowsSlots?.status()).toMatchObject({ active: true });
     expect(runners.hostRestrictedConcurrency()).toBe(2);
     expect(changed).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('job runner self-test at worker start', () => {
+  it('runs in the background: the runners are created before PowerShell answers, slots verify after it', async () => {
+    const root = await tempDir('jr-bg-');
+    let record: SlotSelfTestRecord | null = null;
+    const order: string[] = [];
+    let changed = 0;
+    let answer: (() => void) | undefined;
+    const runners = await createSandboxRunners({
+      settings: SandboxSettings.parse({}),
+      workspaceRoot: root,
+      dataDir: join(root, 'data'),
+      installDir: join(root, 'install'),
+      platform: 'win32',
+      identity,
+      maxParallelJobs: () => 2,
+      slotStateDir: 'C:\\cfg\\job-slots',
+      onChanged: () => {
+        changed++;
+      },
+      // The job runner self-test (powershell -File remyral-jobrun.ps1 -SelfTest) answers only when released.
+      runFile: (_file, args) => {
+        if (!args.includes('-SelfTest')) return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+        order.push('job-runner');
+        return new Promise((resolve) => {
+          answer = () => {
+            resolve({ code: 0, stdout: 'remyral-jobrun ok 2\r\n', stderr: '' });
+          };
+        });
+      },
+      slotDeps: {
+        readState: () => Promise.resolve(JSON.stringify(stateDoc(2))),
+        readRecord: () => Promise.resolve(record),
+        writeRecord: (_d, r) => {
+          record = r;
+          return Promise.resolve();
+        },
+        tokenPrivileges: () => Promise.resolve({ checked: true, missing: [] }),
+        selfTest: () => {
+          order.push('slots');
+          return Promise.resolve(passed(2));
+        },
+      },
+    });
+    // Created while the self-test is still running: host jobs wait, the state says why.
+    await vi.waitFor(() => {
+      expect(order).toEqual(['job-runner']);
+    });
+    expect(runners.jobRunner()).toMatchObject({ verified: false, code: 'job_runner_checking' });
+    expect(runners.host.check()).toMatchObject({ ready: false });
+    expect(runners.windowsSlots?.status()).toMatchObject({ active: false, code: 'job_slots_unchecked' });
+    expect(changed).toBe(0);
+
+    answer?.();
+    await vi.waitFor(() => {
+      expect(runners.windowsSlots?.status()).toMatchObject({ active: true });
+    });
+    expect(runners.jobRunner()).toMatchObject({ verified: true, source: 'data' });
+    expect(order).toEqual(['job-runner', 'slots']);
+    expect(runners.host.check()).toMatchObject({ ready: true });
+    expect(changed).toBeGreaterThanOrEqual(2);
   });
 });
 

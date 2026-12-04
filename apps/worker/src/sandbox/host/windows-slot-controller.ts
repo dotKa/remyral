@@ -265,12 +265,19 @@ export class WindowsSlotController {
     if (!load.ok) return { ...base, active: false, code: load.code, detail: load.detail };
     const jr = this.#d.jobRunner();
     if (jr?.verified !== true) {
-      return {
-        ...base,
-        active: false,
-        code: 'job_runner_missing',
-        detail: 'the job runner is not verified (run Prepare)',
-      };
+      return jr?.code === 'job_runner_checking'
+        ? {
+            ...base,
+            active: false,
+            code: 'job_slots_unchecked',
+            detail: 'the job runner self-test is still running',
+          }
+        : {
+            ...base,
+            active: false,
+            code: 'job_runner_missing',
+            detail: 'the job runner is not verified (run Prepare)',
+          };
     }
     const tokenMissing = this.#tokenMissing ?? [];
     const r0 = this.#record;

@@ -172,11 +172,16 @@ export async function buildSandboxStatus(i: SandboxStatusInputs): Promise<Sandbo
     checks.push(
       jr?.verified === true
         ? check('job_runner', 'ok', { detail: jr.detail ?? jr.source ?? 'verified' })
-        : check('job_runner', 'failed', {
-            code: jr?.code ?? 'job_runner_missing',
-            ...(jr?.detail === undefined ? {} : { detail: jr.detail }),
-            fix: 'prepare',
-          }),
+        : jr?.code === 'job_runner_checking'
+          ? check('job_runner', 'warning', {
+              code: jr.code,
+              ...(jr.detail === undefined ? {} : { detail: jr.detail }),
+            })
+          : check('job_runner', 'failed', {
+              code: jr?.code ?? 'job_runner_missing',
+              ...(jr?.detail === undefined ? {} : { detail: jr.detail }),
+              fix: 'prepare',
+            }),
     );
   } else {
     checks.push(check('job_runner', 'not_applicable'));
