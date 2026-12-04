@@ -250,15 +250,15 @@ export const PagesDeployParams = z
     pagesProject: PagesProjectName.optional(),
   })
   .refine((p) => (p.jobId === undefined) !== (p.uploadId === undefined), {
-    message: 'exactly one of jobId and uploadId',
+    error: 'exactly one of jobId and uploadId',
     path: ['jobId'],
   })
   .refine((p) => p.branch === undefined || p.env === undefined, {
-    message: 'branch and env cannot both be set',
+    error: 'branch and env cannot both be set',
     path: ['env'],
   })
   .refine((p) => p.uploadId === undefined || (p.directory === undefined && p.bundleSha256 === undefined), {
-    message: 'directory and bundleSha256 belong to job deploys',
+    error: 'directory and bundleSha256 belong to job deploys',
     path: ['uploadId'],
   });
 export const DnsUpsertParams = z.strictObject({
@@ -334,11 +334,11 @@ export const PagesPublishParams = z
       .optional(),
   })
   .refine((p) => (p.jobId === undefined) !== (p.uploadId === undefined), {
-    message: 'exactly one of jobId and uploadId',
+    error: 'exactly one of jobId and uploadId',
     path: ['jobId'],
   })
   .refine((p) => p.uploadId === undefined || (p.directory === undefined && p.bundleSha256 === undefined), {
-    message: 'directory and bundleSha256 belong to job deploys',
+    error: 'directory and bundleSha256 belong to job deploys',
     path: ['uploadId'],
   });
 export type PagesPublishParams = z.infer<typeof PagesPublishParams>;
@@ -417,10 +417,10 @@ export const DeployOnSuccessRequest = z
         r.createIfMissing === undefined &&
         r.domain === undefined &&
         r.dns === undefined),
-    { message: 'pagesProject, createIfMissing, domain and dns belong to Pages deploys', path: ['target'] },
+    { error: 'pagesProject, createIfMissing, domain and dns belong to Pages deploys', path: ['target'] },
   )
   .refine((r) => r.createIfMissing !== true || r.pagesProject !== undefined, {
-    message: 'createIfMissing needs the pagesProject name',
+    error: 'createIfMissing needs the pagesProject name',
     path: ['createIfMissing'],
   });
 export type DeployOnSuccessRequest = z.infer<typeof DeployOnSuccessRequest>;

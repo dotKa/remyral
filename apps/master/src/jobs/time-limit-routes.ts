@@ -147,7 +147,7 @@ export function timeLimitRoutes(deps: {
               reason: z.string().max(1000).optional(),
             })
             .refine((b) => (b.maxDurationSec === undefined) !== (b.addSec === undefined), {
-              message: 'Give maxDurationSec or addSec.',
+              error: 'Give maxDurationSec or addSec.',
             }),
           response: { 200: z.object({ changed: z.boolean(), timeLimit: TimeLimitBody }), ...errors },
         },

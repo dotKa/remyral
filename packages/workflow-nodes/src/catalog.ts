@@ -157,8 +157,8 @@ const TriggerSchedule = z
     timeZone: TIMEZONE.optional(),
     catchUp: z.enum(['skip', 'once', 'all']).default('skip'),
   })
-  .refine((c) => (c.cron === undefined) !== (c.at === undefined), { message: 'cron_or_at' })
-  .refine((c) => c.timezone === undefined || c.timeZone === undefined, { message: 'timezone_twice' });
+  .refine((c) => (c.cron === undefined) !== (c.at === undefined), { error: 'cron_or_at' })
+  .refine((c) => c.timezone === undefined || c.timeZone === undefined, { error: 'timezone_twice' });
 const TriggerWebhook = z.strictObject({
   ipAllowlist: z
     .array(z.string().regex(/^[0-9a-fA-F:.]{2,39}(\/\d{1,3})?$/))
@@ -308,7 +308,7 @@ const FIELD_NAME = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
 const DataSet = z.strictObject({
   fields: z
     .record(FIELD_NAME, expr(z.unknown()))
-    .refine((r) => Object.keys(r).length >= 1 && Object.keys(r).length <= 100, { message: 'count' }),
+    .refine((r) => Object.keys(r).length >= 1 && Object.keys(r).length <= 100, { error: 'count' }),
   keepInput: z.boolean().default(false),
 });
 const DataTransform = z.strictObject({ expression: ExprValue });
@@ -370,7 +370,7 @@ const NotifyUsers = z
   .refine(
     (c) => c.recipients.creator || c.recipients.role !== undefined || (c.recipients.users ?? []).length > 0,
     {
-      message: 'no_recipients',
+      error: 'no_recipients',
     },
   );
 const ChatMessage = z.strictObject({
@@ -439,7 +439,7 @@ const UptimeCheck = z.union([
     url: z
       .url({ protocol: /^https?$/ })
       .max(2048)
-      .refine((u) => !/@/.test(new URL(u).host), { message: 'credentials_in_url' }),
+      .refine((u) => !/@/.test(new URL(u).host), { error: 'credentials_in_url' }),
     timeoutSec: z.number().int().min(1).max(30).default(10),
   }),
   z.strictObject({
@@ -463,13 +463,13 @@ const HttpRequest = z
     path: ExprText(2048).default('/'),
     query: z
       .record(z.string().regex(/^[A-Za-z0-9_.~-]{1,64}$/), expr(z.string().max(2048)))
-      .refine((r) => Object.keys(r).length <= 50, { message: 'too_many' })
+      .refine((r) => Object.keys(r).length <= 50, { error: 'too_many' })
       .optional(),
     headers: z
       .record(z.string().regex(HEADER_NAME), expr(z.string().max(4096)))
-      .refine((r) => Object.keys(r).length <= 30, { message: 'too_many' })
+      .refine((r) => Object.keys(r).length <= 30, { error: 'too_many' })
       .refine((r) => Object.keys(r).every((k) => !DENIED_HEADERS.has(k.toLowerCase())), {
-        message: 'header_not_allowed',
+        error: 'header_not_allowed',
       })
       .optional(),
     body: z.strictObject({ type: z.enum(['json', 'form', 'text']), value: expr(z.unknown()) }).optional(),
@@ -492,7 +492,7 @@ const HttpRequest = z
     successStatus: z.array(z.number().int().min(100).max(599)).max(20).optional(),
   })
   .refine((c) => !(c.body !== undefined && (c.method === 'GET' || c.method === 'HEAD')), {
-    message: 'body_not_allowed',
+    error: 'body_not_allowed',
     path: ['body'],
   });
 
@@ -531,7 +531,7 @@ const EmailSend = z
       port: z
         .number()
         .int()
-        .refine((p) => SMTP_PORTS.includes(p), { message: 'port_not_allowed' })
+        .refine((p) => SMTP_PORTS.includes(p), { error: 'port_not_allowed' })
         .optional(),
       tls: z.enum(['tls', 'starttls']).optional(),
       username: z.string().min(1).max(256),

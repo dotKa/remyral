@@ -588,7 +588,7 @@ export type JobResources = z.infer<typeof JobResources>;
  */
 export const ReasonParamsSchema = z
   .record(z.string().regex(REASON_PARAM_KEY), z.union([z.string().max(REASON_PARAM_MAX_CHARS), z.number()]))
-  .refine((p) => Object.keys(p).length <= MAX_REASON_PARAMS, { message: 'too many reason params' });
+  .refine((p) => Object.keys(p).length <= MAX_REASON_PARAMS, { error: 'too many reason params' });
 
 export const JobResult = jobMessage(
   'JOB_RESULT',
@@ -811,7 +811,7 @@ export const UpdateDiagnostics = z
     redacted: z.literal(true),
   })
   .refine((d) => Buffer.byteLength(JSON.stringify(d), 'utf8') <= MAX_UPDATE_DIAGNOSTICS_BYTES, {
-    message: `diagnostics exceed ${String(MAX_UPDATE_DIAGNOSTICS_BYTES)} bytes`,
+    error: `diagnostics exceed ${String(MAX_UPDATE_DIAGNOSTICS_BYTES)} bytes`,
   });
 export type UpdateDiagnostics = z.infer<typeof UpdateDiagnostics>;
 

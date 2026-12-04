@@ -1,10 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type pg from 'pg';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuditEventInput, AuditRecorder } from '../../src/audit/audit.js';
 import { ConfigError, loadConfig } from '../../src/config.js';
-import type { ContextPolicyService } from '../../src/context/policy.js';
+import { ContextPolicyService } from '../../src/context/policy.js';
+import { ContextStore } from '../../src/context/store.js';
 import {
   cosine,
   EmbeddingError,
@@ -154,10 +155,12 @@ describe('SearchService guards (no database needed)', () => {
     },
   };
   const fresh = { id: '00000000-0000-4000-8000-000000000009', role: 'admin' as const, mfaAt: new Date() };
+  // Real instances that are never used: the guards refuse before any query (pg.Pool connects lazily).
+  const pool = new pg.Pool();
   const svc = new SearchService({
-    pool: {} as pg.Pool,
+    pool,
     audit,
-    policy: {} as ContextPolicyService,
+    policy: new ContextPolicyService({ pool, audit }, new ContextStore({ pool, audit })),
     embedder: null,
   });
 

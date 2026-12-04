@@ -144,6 +144,9 @@ export function workerGatewayRoutes(deps: WorkerGatewayDeps) {
           return;
         }
         socket.once('close', slot);
+        // The socket is the ws server's own instance; @types/ws types it as the `WebSocket.WebSocket` interface that
+        // extends the class (declaration merging), which this rule cannot tell from a structural look-alike.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
         const connection = new WorkerConnection(socket, request.ip, host, request.log);
         deps.hub.track(connection);
         socket.once('close', () => {

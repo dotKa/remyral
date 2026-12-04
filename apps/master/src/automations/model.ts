@@ -71,7 +71,7 @@ export const ChainTrigger = z
     on: z.array(z.enum(CHAIN_OUTCOMES)).min(1).max(3),
   })
   .refine((t) => (t.automationId === undefined) !== (t.workflow === undefined), {
-    message: 'exactly one of automationId and workflow',
+    error: 'exactly one of automationId and workflow',
     path: ['automationId'],
   });
 

@@ -30,7 +30,7 @@ export interface ResolvedAddress {
 }
 
 export interface EgressDeps {
-  /** DNS: every address of a name. Default `dns.promises.lookup(host, { all: true, verbatim: true })`. */
+  /** DNS: every address of a name. Default `dns.promises.lookup(host, { all: true, order: 'verbatim' })`. */
   readonly lookup?: (host: string) => Promise<readonly ResolvedAddress[]>;
   /**
    * Whether an address may be connected to. Default: not {@link isForbiddenAddress}. Production never overrides it;
@@ -51,7 +51,7 @@ export interface PinnedTarget {
 }
 
 const defaultLookup = async (host: string): Promise<readonly ResolvedAddress[]> =>
-  dnsLookup(host, { all: true, verbatim: true });
+  dnsLookup(host, { all: true, order: 'verbatim' });
 
 /** Names that are internal whatever they resolve to (the static part of the floor; DNS is checked as well). */
 export function isInternalName(host: string): boolean {

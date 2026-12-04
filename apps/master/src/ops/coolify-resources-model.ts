@@ -78,7 +78,7 @@ export const StorageUpdateInput = z
       .optional(),
     deploy: z.boolean().default(false),
   })
-  .refine((u) => Object.keys(u).some((k) => k !== 'deploy'), { message: 'nothing to change' });
+  .refine((u) => Object.keys(u).some((k) => k !== 'deploy'), { error: 'nothing to change' });
 export type StorageUpdateInput = z.infer<typeof StorageUpdateInput>;
 
 export const StorageRemoveInput = z.strictObject({
@@ -182,7 +182,7 @@ export const DatabaseUpdateInput = z
       startPeriod: true,
     }).optional(),
   })
-  .refine((u) => Object.keys(u).length > 0, { message: 'nothing to change' });
+  .refine((u) => Object.keys(u).length > 0, { error: 'nothing to change' });
 export type DatabaseUpdateInput = z.infer<typeof DatabaseUpdateInput>;
 
 /** Cron (5 fields) or Coolify's keywords. */
@@ -225,7 +225,7 @@ export const BackupUpdateInput = z
     retentionDays: z.number().int().min(0).max(3650).optional(),
     backupNow: z.boolean().optional(),
   })
-  .refine((u) => Object.keys(u).length > 0, { message: 'nothing to change' });
+  .refine((u) => Object.keys(u).length > 0, { error: 'nothing to change' });
 export type BackupUpdateInput = z.infer<typeof BackupUpdateInput>;
 
 const ServiceUrls = z
@@ -257,7 +257,7 @@ export const ServiceCreateInput = z
     instantDeploy: z.boolean().default(false),
   })
   .refine((s) => (s.type === undefined) !== (s.compose === undefined), {
-    message: 'exactly one of type (a one-click template) or compose',
+    error: 'exactly one of type (a one-click template) or compose',
   });
 export type ServiceCreateInput = z.infer<typeof ServiceCreateInput>;
 
@@ -267,7 +267,7 @@ export const ServiceUpdateInput = z
     description: z.string().max(500).optional(),
     urls: ServiceUrls.optional(),
   })
-  .refine((u) => Object.keys(u).length > 0, { message: 'nothing to change' });
+  .refine((u) => Object.keys(u).length > 0, { error: 'nothing to change' });
 export type ServiceUpdateInput = z.infer<typeof ServiceUpdateInput>;
 
 export const ServiceEnvsInput = z.strictObject({

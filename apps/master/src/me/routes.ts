@@ -194,7 +194,7 @@ function deferralRoutes(app: FastifyInstance, deferrals: DecisionDeferralService
         security: [{ session: [], csrf: [] }],
         querystring: z
           .strictObject({ key: DeferralKey.optional(), mode: DeferralMode.optional() })
-          .refine((q) => q.key !== undefined || q.mode !== undefined, { message: 'key or mode is required' }),
+          .refine((q) => q.key !== undefined || q.mode !== undefined, { error: 'key or mode is required' }),
         response: {
           200: z.object({ removed: z.number().int() }),
           400: ErrorBody,

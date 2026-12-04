@@ -86,7 +86,7 @@ export const PauseJobPayload = z
     retainUntil: Timestamp,
   })
   .refine((p) => p.cause === 'account_switch' || p.approvalId !== undefined, {
-    message: 'an approval pause names its approval',
+    error: 'an approval pause names its approval',
     path: ['approvalId'],
   });
 export type PauseJobPayload = z.infer<typeof PauseJobPayload>;
@@ -125,7 +125,7 @@ export const JobPausedReport = z
       .optional(),
   })
   .refine((r) => r.cause === 'usage_limit' || r.cause === 'account_switch' || r.approvalId !== undefined, {
-    message: 'an approval pause names its approval',
+    error: 'an approval pause names its approval',
     path: ['approvalId'],
   });
 export type JobPausedReport = z.infer<typeof JobPausedReport>;

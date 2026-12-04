@@ -40,7 +40,7 @@ export const DraftEditBody = z
       .max(7 * 24 * 3600)
       .optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'Nothing to change.' });
+  .refine((b) => Object.keys(b).length > 0, { error: 'Nothing to change.' });
 export type DraftEdit = z.infer<typeof DraftEditBody>;
 
 function rec(v: unknown): Record<string, unknown> {

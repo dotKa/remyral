@@ -215,7 +215,7 @@ export function workflowTemplateRoutes(deps: {
             name: z.string().regex(WORKFLOW_NAME_PATTERN),
             values: z
               .record(z.string().max(64), z.string().max(2048))
-              .refine((v) => Object.keys(v).length <= 64, { message: 'too_many' }),
+              .refine((v) => Object.keys(v).length <= 64, { error: 'too_many' }),
             locale: z.enum(['tr', 'en']).optional(),
             dryRun: z.boolean().optional(),
             /**

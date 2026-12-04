@@ -65,7 +65,7 @@ export interface EgressProxy {
   close(): Promise<void>;
 }
 
-const defaultLookup: Lookup = (host) => dnsLookup(host, { all: true, verbatim: true });
+const defaultLookup: Lookup = (host) => dnsLookup(host, { all: true, order: 'verbatim' });
 
 /** The 403 body for a target the policy does not allow (`hint`) or an address that is never allowed. */
 export function refusalBody(target: string, reason: string, hint: string | undefined): string {

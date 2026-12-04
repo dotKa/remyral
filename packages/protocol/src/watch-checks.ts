@@ -150,7 +150,7 @@ export const WatchCheckCondition = z.discriminatedUnion('kind', [
       runtime: z.enum(['claude-code', 'codex', 'pi', 'opencode']).optional(),
     })
     .refine((c) => (c.state === 'runtime_ready') === (c.runtime !== undefined), {
-      message: 'runtime_ready needs the runtime (and only it)',
+      error: 'runtime_ready needs the runtime (and only it)',
     }),
   /** A workflow run (or one of its steps, `nodeId`) reached one of the states (waiting = waits for a person). */
   z.strictObject({

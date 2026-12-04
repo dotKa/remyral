@@ -70,9 +70,9 @@ export function planText(max: number, opts: { lines?: boolean } = {}) {
   return z
     .string()
     .max(max)
-    .refine((s) => s.trim().length > 0, { message: 'empty' })
+    .refine((s) => s.trim().length > 0, { error: 'empty' })
     .refine((s) => !(opts.lines === true ? BLOCK_CONTROL : LINE_CONTROL).test(s), {
-      message: 'control characters are not allowed',
+      error: 'control characters are not allowed',
     });
 }
 

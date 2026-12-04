@@ -67,7 +67,7 @@ export const EnvVarName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/, 'en
 /** Subscription tokens are never injected (ADR-0014); `local-login` is the only way to use a subscription. */
 export const FORBIDDEN_INJECTION_ENV: ReadonlySet<string> = new Set(['CLAUDE_CODE_OAUTH_TOKEN']);
 export const InjectableEnv = EnvVarName.refine((n) => !FORBIDDEN_INJECTION_ENV.has(n), {
-  message: 'subscription tokens are never injected; use local-login',
+  error: 'subscription tokens are never injected; use local-login',
 });
 
 /**

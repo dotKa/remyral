@@ -33,7 +33,7 @@ export const ApprovalPauseSettingsInput = z
       .max(APPROVAL_PAUSE_LIMITS.maxRetentionSec),
   })
   .refine((s) => s.staleAfterSec < s.pauseAfterSec, {
-    message: 'staleAfterSec must be shorter than pauseAfterSec',
+    error: 'staleAfterSec must be shorter than pauseAfterSec',
     path: ['staleAfterSec'],
   });
 

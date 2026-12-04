@@ -22,7 +22,7 @@ export type RuntimeAccountId = z.infer<typeof RuntimeAccountId>;
 
 /** An added account's id (`default` is the machine's configured auth and never listed as an added account). */
 export const AddedAccountId = RuntimeAccountId.refine((id) => id !== DEFAULT_ACCOUNT_ID, {
-  message: '"default" is the machine\'s configured runtime auth',
+  error: '"default" is the machine\'s configured runtime auth',
 });
 
 /** `subscription`: the runtime's own login in the account's config dir; `api_key`: a vault credential. */

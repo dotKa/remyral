@@ -74,9 +74,9 @@ const text = (max: number, opts: { lines?: boolean; min?: number } = {}) =>
   z
     .string()
     .max(max)
-    .refine((s) => s.trim().length >= (opts.min ?? 1), { message: 'empty' })
+    .refine((s) => s.trim().length >= (opts.min ?? 1), { error: 'empty' })
     .refine((s) => !(opts.lines === true ? CONTROL : LINE_CONTROL).test(s), {
-      message: 'control characters are not allowed',
+      error: 'control characters are not allowed',
     });
 
 export const QuestionKind = z.enum(['single', 'multi', 'text']);
