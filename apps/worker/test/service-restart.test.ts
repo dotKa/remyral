@@ -21,6 +21,9 @@ import { FakeSystem, ok } from './fake-system.js';
 import { captureLines, isWindows, nodeOps, pathHost, tempDir } from './helpers.js';
 import { parseUnit, readInfra, systemdWouldRestart } from './service-files.js';
 
+// The daemon's start (store, device key, vault, …) can take seconds on a busy Windows runner.
+const START = { timeout: 15_000 };
+
 // A-FLEET-4 at the process level: the real bundled daemon is crashed (SIGKILL) and
 // restarted under the restart policy of the shipped systemd unit; the restarted daemon
 // must restore enrollment, leases and cursors from the durable store. A graceful stop
@@ -268,7 +271,7 @@ describe('restart in-process: enrolled worker reconnects as online, graceful sto
     });
     await vi.waitFor(() => {
       expect(daemon).toBeDefined();
-    });
+    }, START);
     const d = daemon as unknown as WorkerDaemon;
     expect(transport.startOptions).toMatchObject({
       workerId: 'w-restart',

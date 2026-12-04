@@ -11,6 +11,9 @@ import { MemoryTransport } from '../src/transport/memory.js';
 import { captureLines, isWindows, nodeOps, pathHost, tempDir } from './helpers.js';
 import { codexFixture, codexManifest, fixtureServer, type Registry } from './remote-ops-fixtures.js';
 
+// The daemon's start (store, device key, vault, …) can take seconds on a busy Windows runner.
+const START = { timeout: 15_000 };
+
 function master(type: string, payload: unknown, workerId = 'w-1'): MasterToWorker {
   return MasterToWorker.parse({
     protocolVersion: '1.0',
@@ -102,7 +105,7 @@ describe.skipIf(isWindows)('remote ops in the running daemon (p5-remote-ops)', {
     });
     await vi.waitFor(() => {
       expect(daemon).toBeDefined();
-    });
+    }, START);
     transport.emit({ kind: 'connected', enrolled: false });
     transport.emit({
       kind: 'message',

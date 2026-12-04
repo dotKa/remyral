@@ -100,7 +100,9 @@ Verified on a real Windows 11 (PowerShell 5.1, tr-TR), 2026-10-14 — see docs/d
 run as which account. The runtime is started by the job runner `remyral-jobrun.ps1` inside a Job Object (memory,
 process count, CPU cap, kill-on-close). Nothing to install: the worker carries the script, writes it to
 `<dataDir>\sandbox\` (or uses the identical copy install.ps1 puts next to it) and self-tests it at start and on
-**Machines → <machine> → Sandbox & policy → Prepare**. If the self-test fails (`job_runner_selftest_failed`), PowerShell `Add-Type`
+**Machines → <machine> → Sandbox & policy → Prepare**. The start-up self-test runs in the background (a cold PowerShell
+can take many seconds): the worker connects at once, the check shows `job_runner_checking` and host jobs wait until it
+answers. If the self-test fails (`job_runner_selftest_failed`), PowerShell `Add-Type`
 is blocked on the machine (Constrained Language Mode / AppLocker / WDAC, or a GPO-enforced execution policy) — allow
 it for the worker account or use another machine. Each attempt's folders are restricted to SYSTEM, Administrators and
 the worker account. Egress goes through the per-job proxy *environment*; Windows does not enforce it. Without per-job

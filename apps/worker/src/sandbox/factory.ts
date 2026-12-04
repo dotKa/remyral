@@ -62,6 +62,13 @@ export interface SandboxRunners {
   }): Promise<WorkerSandboxCapabilities>;
 }
 
+/** Windows: the job runner state while its startup self-test is still running. */
+export const JOB_RUNNER_CHECKING: JobRunnerState = {
+  verified: false,
+  code: 'job_runner_checking',
+  detail: 'the job runner self-test is still running',
+};
+
 /** The worker's install dir (the bundle's directory), where install.ps1 puts remyral-jobrun.ps1. */
 export function defaultInstallDir(): string | undefined {
   const entry = process.argv[1];
@@ -113,8 +120,26 @@ export async function createSandboxRunners(opts: {
       dataDir: opts.dataDir,
       ...(opts.runFile === undefined ? {} : { run: opts.runFile }),
     });
+  // The self-test starts PowerShell, which on a cold Windows machine takes seconds (18.7 s measured on a CI runner):
+  // it runs in the background, so the worker connects at once and reports `job_runner_checking` until it answers
+  // (host jobs are declined until then; the answer re-sends CAPABILITIES through onChanged).
   let jobRunner: JobRunnerState | undefined =
-    platform === 'win32' ? (opts.jobRunner ?? (await locate())) : undefined;
+    platform === 'win32' ? (opts.jobRunner ?? JOB_RUNNER_CHECKING) : undefined;
+  let jobRunnerGen = 0;
+  const relocate = async (): Promise<JobRunnerState> => {
+    const gen = ++jobRunnerGen;
+    const state = await locate();
+    // A newer check (sandbox.prepare) wins over an older one that answered later.
+    if (gen === jobRunnerGen) jobRunner = state;
+    return state;
+  };
+  const jobRunnerChecked: Promise<void> =
+    platform === 'win32' && opts.jobRunner === undefined
+      ? relocate().then(
+          () => opts.onChanged?.(),
+          () => undefined,
+        )
+      : Promise.resolve();
   const maxParallel = opts.maxParallelJobs ?? (() => 1);
   // p9-windows-host-isolation: per-job accounts, unless the owner turned them off (`windowsJobSlots: 0`).
   const windowsSlots =
@@ -242,8 +267,9 @@ export async function createSandboxRunners(opts: {
     slotCode !== 'job_slots_unprovisioned' &&
     slotCode !== 'job_slots_invalid'
   ) {
-    void windowsSlots
-      .verify()
+    // After the job runner check: the slot self-test runs through the job runner.
+    void jobRunnerChecked
+      .then(() => windowsSlots.verify())
       .then(() => opts.onChanged?.())
       .catch(() => undefined);
   }
@@ -269,11 +295,7 @@ export async function createSandboxRunners(opts: {
     seatbeltAvailable,
     namespaces,
     jobRunner: () => jobRunner,
-    refreshJobRunner: async () => {
-      if (platform !== 'win32') return undefined;
-      jobRunner = await locate();
-      return jobRunner;
-    },
+    refreshJobRunner: async () => (platform === 'win32' ? relocate() : undefined),
     windowsSlots,
     linuxIsolation,
     hostRestrictedConcurrency: () => hostConcurrency(host.filesystemConfinement),
