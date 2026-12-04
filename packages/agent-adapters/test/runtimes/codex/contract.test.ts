@@ -21,7 +21,7 @@ const prompts = {
 describe.skipIf(!posix)('codex contract (POSIX: the fake app-server is a shebang script)', () => {
   // Capabilities are `unverified` until the live run (ADR-0008): run with policy allowUnverified.
   defineAdapterContractSuite(
-    'codex (fake app-server speaking the generated 0.164.0 protocol, real owned process, secret-ref)',
+    'codex (fake app-server speaking the generated 0.173.0 protocol, real owned process, secret-ref)',
     () =>
       createCodexAdapter({
         authMode: 'secret-ref',

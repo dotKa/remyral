@@ -1,5 +1,5 @@
 /**
- * p14-codex-mcp-isolation: the Codex JOB adapter in local-login mode against the **real pinned codex-cli 0.164.0**
+ * p14-codex-mcp-isolation: the Codex JOB adapter in local-login mode against the **real pinned codex-cli 0.173.0**
  * with a hostile worker-user `CODEX_HOME/config.toml` (an stdio MCP server, a `SessionStart` command hook and a
  * `notify` program, each writing a marker file) and a local fake Responses API (fixtures/codex/mock-responses.ts).
  * No real login, no model. Opt-in: REMYRAL_CODEX_BIN (the pinned binary). macOS only: the app-server runs under the
@@ -138,7 +138,7 @@ async function controlRun(home: string, cwd: string): Promise<void> {
 }
 
 describe.skipIf(bin === undefined || confiner === undefined)(
-  'Codex job adapter, local-login: real codex-cli 0.164.0 ignores the user config.toml MCP servers, hooks and notify',
+  'Codex job adapter, local-login: real codex-cli 0.173.0 ignores the user config.toml MCP servers, hooks and notify',
   { timeout: 120_000 },
   () => {
     it('control: without the isolation the hostile config runs its programs', async () => {

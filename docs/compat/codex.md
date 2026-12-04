@@ -15,6 +15,29 @@ Evidence labels:
 
 ## 1. Pinned versions
 
+**Pin moved 2026-12-04: `@openai/codex@0.173.0`** (released 2026-12-02; 0.174.0 of 2026-12-04 was younger than the
+24 h minimum release age and is left for the next bump). Release notes `rust-v0.165.0` … `rust-v0.173.0` read
+(0.165.0, 0.166.0, 0.167.0–0.167.2, 0.168.0, 0.169.0–0.169.1, 0.170.0–0.173.0). Relevant to the adapter:
+local stdio MCP connections are shared across the chats of one app-server by default (0.173.0) — the adapter runs one
+app-server per job with a private `CODEX_HOME`, and `user-config-real` still shows that the user's
+`config.toml` MCP servers, hooks and `notify` are ignored; app-server thread startup/shutdown races fixed and
+completed runtimes released promptly (0.166.0); interrupted turns close cleanly and late aborts no longer hit the next
+turn (0.169.0); `codex exec` keeps project config and MCP servers disabled in untrusted directories (0.169.0; the
+adapter uses `app-server`, not `exec`); the `multi_agent` feature flag is deprecated (0.168.0; not set by the
+adapter). The vendored app-server types were regenerated from the 0.173.0 binary (`gen-codex-protocol.mjs`, whose
+`CODEX_PIN` moved with the pin). Changes in the adapter's import closure, all additive: `AgentMessage.moderation`,
+`McpToolCall.environmentId` and `ImageGenerationItem.generationId` (required, nullable), optional
+`startedAtMs`/`completedAtMs` on every `ThreadItem`, `GetAccountResponse.userId`, a `gcp` account type and
+`workspaceName` on ChatGPT accounts, new `CodexErrorInfo` values (spend limits, `modelNotFound`, …), audio inputs
+by `fileId`, `ItemCompletedNotification.contentTokenCount`, and a `humanCommand` command-approval kind sent only to
+clients that set `requiredHumanApproval` in `initialize` (the adapter does not). The adapter's zod schemas are
+loose and did not change; only the fake app-servers gained the new fields. The fake-app-server contract suite and the
+real-binary tests (`smoke` with the protocol drift check, `apikey-real`, `assistant-real`, `subtasks-real`,
+`user-config-real`, mock Responses API, no model) passed on darwin-arm64; the code-mode behaviour of §11 (`apply_patch`
+listed but dead) is unchanged in 0.173.0. The credentialed `live` / `resume-live` suites were not run (no
+credentials), so every capability stays `unverified`. The 0.164.0 lock is kept under
+`infra/worker/runtimes/codex/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-10-26 (p17-pin-bump): `@openai/codex@0.164.0`** (npm `dist.integrity` in
 `infra/worker/images/runtime-checksums.json`; release notes `rust-v0.163.0`, `rust-v0.164.0` read). The vendored
 app-server types were regenerated from the 0.164.0 binary (`gen-codex-protocol.mjs`); the only changes the adapter

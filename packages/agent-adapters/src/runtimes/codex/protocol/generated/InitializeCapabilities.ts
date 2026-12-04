@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.164.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -9,6 +9,11 @@ import type { JsonValue } from './serde_json/JsonValue.js';
  * Client-declared capabilities negotiated during initialize.
  */
 export type InitializeCapabilities = {
+  /**
+   * Present `humanCommand` approvals to a person and return only a one-time decision.
+   * Requires `experimentalApi`. Pending requests can be replayed to compatible clients.
+   */
+  requiredHumanApproval?: boolean;
   /**
    * Use explicit gateway OAuth login instead of automatic browser authorization.
    * Applies to this app-server's gateway runtime; later connections cannot undo it.

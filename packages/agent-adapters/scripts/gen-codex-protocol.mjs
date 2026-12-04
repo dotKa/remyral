@@ -5,7 +5,7 @@
 //   node packages/agent-adapters/scripts/gen-codex-protocol.mjs [--codex <bin>] [--check]
 //
 // 1. checks `codex --version` == the pin;
-// 2. runs `codex app-server generate-ts --out <tmp>` (verified subcommand of 0.164.0);
+// 2. runs `codex app-server generate-ts --out <tmp>` (verified subcommand of 0.164.0 and 0.173.0);
 // 3. copies the import closure of ROOTS into src/runtimes/codex/protocol/generated/,
 //    rewriting relative imports to NodeNext `.js` specifiers and prepending a header;
 // 4. records sha256 of every *raw* generated file in manifest.json.
@@ -17,7 +17,7 @@ import { homedir } from 'node:os';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const CODEX_PIN = '0.164.0';
+export const CODEX_PIN = '0.173.0';
 
 /** Entry types (paths relative to the generate-ts output, without extension). */
 export const ROOTS = [

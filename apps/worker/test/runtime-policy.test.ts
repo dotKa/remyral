@@ -247,7 +247,7 @@ describe('probe against the policy pin (ADR-0008)', () => {
       env: { PATH: '/usr/local/bin' },
       files: { '/usr/local/bin/codex': '' },
       exec: (file, args) =>
-        file === '/usr/local/bin/codex' && args[0] === '--version' ? ok('codex-cli 0.164.0\n') : undefined,
+        file === '/usr/local/bin/codex' && args[0] === '--version' ? ok('codex-cli 0.173.0\n') : undefined,
     });
     const detected = await detectRuntime(sys, 'codex');
     // Matches the compiled-in table …
@@ -257,7 +257,7 @@ describe('probe against the policy pin (ADR-0008)', () => {
     expect(report).toMatchObject({ pin: '0.163.0', pinStatus: 'mismatch' });
     for (const c of Capability.options) {
       expect(report.capabilities.capabilities[c]).toMatchObject({ status: 'unverified' });
-      expect(report.capabilities.capabilities[c]?.note).toMatch(/^pinMismatch: 0\.164\.0 != pin 0\.163\.0/);
+      expect(report.capabilities.capabilities[c]?.note).toMatch(/^pinMismatch: 0\.173\.0 != pin 0\.163\.0/);
     }
     expect(report.notes).toContain('pin 0.163.0 from the master runtime policy');
     expect(problems).toMatchObject([{ code: 'runtime.pin_mismatch' }]);

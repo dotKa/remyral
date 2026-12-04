@@ -1,6 +1,6 @@
 /**
  * p6-codex-apikey-fix: the Codex JOB adapter in secret-ref (API key) mode against the **real pinned
- * codex-cli 0.164.0** and a local fake Responses API (fixtures/codex/mock-responses.ts). No real key, no model.
+ * codex-cli 0.173.0** and a local fake Responses API (fixtures/codex/mock-responses.ts). No real key, no model.
  * Opt-in: REMYRAL_CODEX_BIN (the pinned binary). macOS only: the app-server runs under a localhost-only Seatbelt
  * profile (fixtures/codex/helpers.ts `localhostOnlyConfiner`), so nothing can reach api.openai.com even if an
  * override were missed — such a request fails instead of leaving the machine.
@@ -41,7 +41,7 @@ function filesContaining(dir: string, needle: string): string[] {
 }
 
 describe.skipIf(bin === undefined || confiner === undefined)(
-  'Codex job adapter, API key: real codex-cli 0.164.0 + local fake Responses API',
+  'Codex job adapter, API key: real codex-cli 0.173.0 + local fake Responses API',
   { timeout: 120_000 },
   () => {
     for (const keyEnv of ['CODEX_API_KEY', 'OPENAI_API_KEY'] as const) {

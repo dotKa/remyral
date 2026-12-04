@@ -14,11 +14,11 @@
     }
   },
   "codex": {
-    "version": "0.164.0",
+    "version": "0.173.0",
     "npm": {
       "name": "@openai/codex",
-      "version": "0.164.0",
-      "integrity": "sha512-TWj7UGyPRe3Pj/A3ddNAxs1te3a/W/xAd+J0LHrrFTmsSfahGMOLF/vn88D3QCIgAT3B1rm1y/Z3NYE0rx6cZQ=="
+      "version": "0.173.0",
+      "integrity": "sha512-DmeLXq5gNEktKqi4k3/VolB8oS5g36gtGbd5Oovuwj7wk5pRbtRb90KOvtUz4+2nZPh2GKC0apNxkVyYz/OD1A=="
     }
   },
   "pi": {

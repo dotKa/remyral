@@ -8,6 +8,9 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Changed
 
+- The Codex runtime pin moved from 0.164.0 to 0.173.0; the vendored app-server protocol types were regenerated from
+  the new binary. Machines keep the Codex they have until the owner installs the new pin through a worker release; the
+  previous pin (0.164.0) stays installable.
 - The OpenCode runtime pin moved from 1.19.4 to 1.19.6 (upstream fixes: a failed TUI worker request no longer
   hangs, oversized image histories and too-large request bodies no longer fail the turn). Machines keep the OpenCode
   they have until the owner installs the new pin through a worker release; the previous pin (1.19.4) stays

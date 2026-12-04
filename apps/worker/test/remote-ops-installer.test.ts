@@ -58,7 +58,7 @@ describe('install set (bundled manifest)', () => {
   it('covers the four runtimes at their pins, npm sha512 only, registry tarballs only (ADR-0023)', () => {
     const rts = INSTALL_MANIFEST.runtimes;
     expect(Object.keys(rts).sort()).toEqual(['claude-code', 'codex', 'opencode', 'pi']);
-    expect(rts.codex?.pinned).toBe('0.164.0');
+    expect(rts.codex?.pinned).toBe('0.173.0');
     for (const spec of Object.values(rts)) expect(spec.method).toBe('npm');
     for (const [rt, spec] of Object.entries(rts)) {
       const v = spec.versions[spec.pinned];
@@ -294,15 +294,15 @@ describe.skipIf(isWindows)('npm runtime install from a local fixture registry', 
  */
 describe.skipIf(process.env.REMYRAL_ONLINE_TESTS !== '1')('online: real pinned runtime install', () => {
   it(
-    'installs @openai/codex 0.164.0 from the npm registry and reports the pinned version',
+    'installs @openai/codex 0.173.0 from the npm registry and reports the pinned version',
     { timeout: 300_000 },
     async () => {
       const { i } = await installer(INSTALL_MANIFEST, 'https://registry.npmjs.org/');
-      await i.install('codex', '0.164.0', { progress });
+      await i.install('codex', '0.173.0', { progress });
       const launch = i.launch('codex');
       expect(launch).not.toBeNull();
       const out = execFileSync(launch?.file ?? '', ['--version'], { encoding: 'utf8' });
-      expect(out).toContain('0.164.0');
+      expect(out).toContain('0.173.0');
     },
   );
 });

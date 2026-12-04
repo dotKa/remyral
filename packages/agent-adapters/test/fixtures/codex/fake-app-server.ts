@@ -38,7 +38,7 @@ type Json = Record<string, unknown>;
 
 const args = process.argv.slice(2);
 if (args.includes('--version')) {
-  process.stdout.write(`codex-cli ${process.env.FAKE_CODEX_VERSION ?? '0.164.0'}\n`);
+  process.stdout.write(`codex-cli ${process.env.FAKE_CODEX_VERSION ?? '0.173.0'}\n`);
   process.exit(0);
 }
 if (args[0] === 'login' && args[1] === 'status') {
@@ -124,7 +124,16 @@ function itemCompleted(item: ItemCompletedNotification['item'], turnId: string):
 }
 function agentMessage(id: string, text: string, turnId: string): void {
   itemCompleted(
-    { type: 'agentMessage', id, text, phase: null, memoryCitation: null, delivery: null, questions: null },
+    {
+      type: 'agentMessage',
+      id,
+      text,
+      phase: null,
+      memoryCitation: null,
+      delivery: null,
+      questions: null,
+      moderation: null,
+    },
     turnId,
   );
 }
@@ -222,6 +231,7 @@ async function runTurn(turnId: string, prompt: string): Promise<void> {
         type: 'mcpToolCall' as const,
         id: `mcp-${turnId}-${String(n)}`,
         server,
+        environmentId: null,
         tool,
         status: 'inProgress' as const,
         arguments: { q: `hello ${String(n)}` },
@@ -384,6 +394,7 @@ async function runTurn(turnId: string, prompt: string): Promise<void> {
         fileId: 'file_ig_one',
         failure: null,
         savedPath: saved,
+        generationId: null,
       },
       // savedPath outside CODEX_HOME: only the base64 result is used.
       {
@@ -394,6 +405,7 @@ async function runTurn(turnId: string, prompt: string): Promise<void> {
         result: png.toString('base64'),
         failure: null,
         savedPath: outside,
+        generationId: null,
       },
       {
         type: 'imageGeneration',
@@ -402,6 +414,7 @@ async function runTurn(turnId: string, prompt: string): Promise<void> {
         revisedPrompt: null,
         result: Buffer.from('plain text').toString('base64'),
         failure: null,
+        generationId: null,
       },
     ];
     for (const item of items) itemCompleted(item, turnId);

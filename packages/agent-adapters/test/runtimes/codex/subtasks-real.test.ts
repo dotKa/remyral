@@ -1,6 +1,6 @@
 /**
  * p8-subtasks-codex (ADR-0031): the Codex JOB adapter's sub-job tools (app-server dynamic tools, experimental API)
- * against the **real pinned codex-cli 0.164.0** and a local fake Responses API (fixtures/codex/mock-responses.ts). No
+ * against the **real pinned codex-cli 0.173.0** and a local fake Responses API (fixtures/codex/mock-responses.ts). No
  * real key, no model. Opt-in: REMYRAL_CODEX_BIN (the pinned binary). macOS only: the app-server runs under the
  * localhost-only Seatbelt profile (fixtures/codex/helpers.ts), so nothing can leave the machine.
  *
@@ -82,7 +82,7 @@ function adapterFor(mock: MockResponses, stateDir: string) {
 }
 
 describe.skipIf(bin === undefined || confiner === undefined)(
-  'Codex job adapter, sub-job tools: real codex-cli 0.164.0 + local fake Responses API',
+  'Codex job adapter, sub-job tools: real codex-cli 0.173.0 + local fake Responses API',
   { timeout: 180_000 },
   () => {
     it('declares the sub-job tools as dynamic tools, relays a call to the host and returns its text', async () => {

@@ -320,7 +320,7 @@ describe('declared tables (the ceiling evidence may lift to)', () => {
     const key = { os: 'win32', arch: 'x64' } as const;
     const statics = {
       'claude-code': claudeCodeCapabilities({ runtime: 'claude-code', version: '2.1.310', ...key }),
-      codex: codexCapabilities({ runtime: 'codex', version: '0.164.0', ...key }),
+      codex: codexCapabilities({ runtime: 'codex', version: '0.173.0', ...key }),
       pi: piCapabilities('1.8.0', key.os, key.arch),
       opencode: opencodeCapabilities('1.19.6', key.os, key.arch),
     };

@@ -201,8 +201,8 @@ describe('SBOM building blocks', () => {
 
   it('lists package-lock packages with their hashes', () => {
     const comps = npmLockComponents(readJson('infra/worker/images/codex/package-lock.json'));
-    const top = comps.find((c) => c.name === '@openai/codex' && c.version === '0.164.0');
-    expect(top.purl).toBe('pkg:npm/%40openai/codex@0.164.0');
+    const top = comps.find((c) => c.name === '@openai/codex' && c.version === '0.173.0');
+    expect(top.purl).toBe('pkg:npm/%40openai/codex@0.173.0');
     expect(top.hashes[0].alg).toBe('SHA-512');
   });
 
@@ -404,7 +404,7 @@ describe('runtime pins', async () => {
         {
           rules: [
             { runtime: 'pi', pin: '1.2.0' },
-            { runtime: 'codex', pin: '0.164.0' },
+            { runtime: 'codex', pin: '0.173.0' },
           ],
         },
         RUNTIME_PINS,

@@ -15,7 +15,7 @@ import { HttpError } from '../../src/http/errors.js';
 
 const NOW = new Date('2026-10-23T10:00:00Z');
 const PIN = RUNTIME_PINS.codex.version;
-const NEXT = '0.165.0';
+const NEXT = '0.174.0';
 const SRI = `sha512-${'A'.repeat(86)}==`;
 
 const feed = (latest: string): Map<string, FeedRow> =>

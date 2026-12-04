@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.164.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -7,5 +7,14 @@ import type { PlanType } from '../PlanType.js';
 
 export type Account =
   | { type: 'apiKey' }
-  | { type: 'chatgpt'; email: string | null; planType: PlanType }
-  | { type: 'amazonBedrock'; usesCodexManagedCredentials: boolean };
+  | {
+      type: 'chatgpt';
+      email: string | null;
+      planType: PlanType;
+      /**
+       * Display name of the selected ChatGPT workspace, when available.
+       */
+      workspaceName: string | null;
+    }
+  | { type: 'amazonBedrock'; usesCodexManagedCredentials: boolean }
+  | { type: 'gcp' };
