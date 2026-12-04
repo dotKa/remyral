@@ -395,6 +395,103 @@ describe('APPLY_VERSION_CATALOG in the running daemon', { timeout: 60_000 }, () 
     signals.trigger();
     await running;
   });
+
+  // The engine CLI answers in seconds (or at its 15 s timeout) while the engine starts: on the windows-2025 runner
+  // `docker version` took 9.7 s and 15.3 s (killed), and the first CAPABILITIES of every session waited for it.
+  // A fake `docker` on PATH that answers only when the test says so (POSIX shell script; the executor-level
+  // behaviour is covered on every OS in functions-code.test.ts).
+  it.skipIf(process.platform === 'win32')(
+    'the first CAPABILITIES does not wait for a container engine that has not answered yet',
+    async () => {
+      const dir = await tempDir();
+      const bin = join(dir, 'bin');
+      await mkdir(bin, { recursive: true });
+      const release = join(dir, 'engine-answers');
+      await writeFile(
+        join(bin, 'docker'),
+        `#!/bin/sh\nwhile [ ! -f '${release}' ]; do sleep 0.05; done\necho ok\nexit 0\n`,
+        { mode: 0o755 },
+      );
+      vi.stubEnv('PATH', `${bin}:${process.env.PATH ?? ''}`);
+      await mkdir(join(dir, 'work'), { recursive: true });
+      await chmod(join(dir, 'work'), 0o700);
+      const configPath = join(dir, 'config.json');
+      await writeFile(
+        configPath,
+        JSON.stringify({
+          masterUrl: 'ws://127.0.0.1:3000/v1/worker',
+          workspaceRoot: join(dir, 'work'),
+          dataDir: join(dir, 'data'),
+        }),
+        { mode: 0o600 },
+      );
+      const transport = new MemoryTransport();
+      const signals = new ManualSignals();
+      let daemon: WorkerDaemon | undefined;
+      const running = runWorker({
+        ops: nodeOps(),
+        host: pathHost(),
+        signals,
+        transport,
+        logSink: () => undefined,
+        configPath,
+        capabilities: (maxParallelJobs) =>
+          Promise.resolve({ runtimes: [], sandboxProfiles: [], maxParallelJobs, tools: [] }),
+        onStarted: (d) => {
+          daemon = d;
+        },
+      });
+      try {
+        await vi.waitFor(() => {
+          expect(daemon).toBeDefined();
+        }, START);
+        let seq = 0;
+        const master = (type: string, payload: unknown, control = false) =>
+          MasterToWorker.parse({
+            protocolVersion: '1.0',
+            type,
+            messageId: randomUUID(),
+            seq: control ? 0 : ++seq,
+            ts: '2026-10-26T00:00:00.000Z',
+            correlationId: 'c-1',
+            workerId: 'w-1',
+            payload,
+          });
+        transport.emit({ kind: 'connected', enrolled: false });
+        transport.emit({
+          kind: 'message',
+          message: master('ENROLL_APPROVED', { workerId: 'w-1', approvedAt: '2026-10-26T00:00:01.000Z' }),
+        });
+        transport.emit({
+          kind: 'message',
+          message: master(
+            'SESSION_ESTABLISHED',
+            { negotiatedVersion: '1.0', sessionExpiresAt: '2026-10-26T01:00:00.000Z', resumeFromSeq: 0 },
+            true,
+          ),
+        });
+        const caps = () =>
+          transport.sent.filter(
+            (m): m is Extract<WorkerToMaster, { type: 'CAPABILITIES' }> => m.type === 'CAPABILITIES',
+          );
+        // The engine has not answered (and will not until released): CAPABILITIES goes out anyway, without code nodes.
+        await vi.waitFor(() => {
+          expect(caps().length).toBeGreaterThan(0);
+        }, START);
+        expect(caps()[0]?.payload.features).not.toContain('function-code-v1');
+        // Once the engine answers (version and both images found), CAPABILITIES is re-sent with code nodes.
+        await writeFile(release, '');
+        await vi.waitFor(() => {
+          expect(caps().at(-1)?.payload.features).toContain('function-code-v1');
+        }, START);
+      } finally {
+        await writeFile(release, '');
+        vi.unstubAllEnvs();
+        signals.trigger();
+        await running;
+      }
+    },
+  );
 });
 
 describe('owner upgrade of a tool: the asset must be the fixed template, the download its checksum', () => {

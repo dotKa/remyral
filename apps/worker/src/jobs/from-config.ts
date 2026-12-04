@@ -506,6 +506,9 @@ export async function jobRunnerFromConfig(
       : {
           ready: async () =>
             live.effective.sandboxProfiles.includes('container') && (await codeInner.ready()),
+          readySnapshot: (onChanged) =>
+            live.effective.sandboxProfiles.includes('container') &&
+            codeInner.readySnapshot?.(onChanged) === true,
           run: (spec, ctx) => codeInner.run(spec, ctx),
         };
   const codeImages: CodeImagesPort | undefined =
