@@ -25,6 +25,9 @@ Release tooling reads the notes of a release from its section here (falling back
 - The Pi runtime pin moved from 1.6.0 to 1.8.0, which removes the cross-spawn (critical) and minimatch advisories of
   the Pi runtime. Machines keep the Pi they have until the owner installs the new pin through a worker release; the
   previous pin (1.6.0) stays installable.
+- The Pi 1.8.0 runtime now installs minimatch 11.0.10 instead of 11.0.9 (GHSA-3924-r96c-gp9w, low) through an npm
+  override; Pi 1.8.0 itself requires 11.0.9 exactly. New Pi 1.8.0 installs get it from the next worker release; a
+  machine that already has Pi 1.8.0 keeps 11.0.9 until the owner reinstalls Pi 1.8.0 on it.
 - Development tooling: eslint 10.16.0 and typescript-eslint 8.74.0, which no longer pull in the vulnerable minimatch
   10.x.
 

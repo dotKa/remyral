@@ -63,6 +63,16 @@ which `pnpm security:pins` checks and a bot cannot do.
    affected.
 2. Patch on a branch: bump to the fixed version (add a time-boxed `minimumReleaseAgeExclude` entry if the fix is
    younger than 24 h — note it in the PR), or, if no fix exists, a pnpm `overrides` entry to a safe version.
+   **Runtime images:** when the pinned runtime release requires the vulnerable version exactly and no newer runtime
+   release fixes it, an npm `overrides` entry (exact fixed version, past the 24 h minimum release age) in
+   `infra/worker/images/<rt>/package.json`, with a `"//overrides"` note next to it naming the advisory and when to
+   remove it; regenerate only the lock (`npm install --package-lock-only --ignore-scripts --before=<now - 24 h>`) and
+   the worker's install set (`node scripts/security/runtime-install-manifest.mjs --write`), and re-run the runtime's
+   real-binary contract suites against `npm ci` of the lock. The worker installs exactly the lock's tree, so the
+   override reaches new installs with the next worker release (an existing install of the same version is kept until
+   it is reinstalled); resolves made without the lock (catalog candidates, unverified installs of a newer version) do
+   not apply it. Drop the entry at the next pin bump that no longer needs it (`promote-runtime-pin.mjs` keeps the
+   image `package.json`'s other fields).
 3. `pnpm verify`, `pnpm security:sbom && pnpm security:scan`, owner review, deploy through the normal signed
    release path (never by hand on the host).
 4. Record the incident in the audit log / CHANGELOG; remove the exclude entry at the next routine update.
