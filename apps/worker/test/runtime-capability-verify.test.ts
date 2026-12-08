@@ -408,12 +408,62 @@ describe.skipIf(isWindows)('runtime.capabilities.verify op (remote-ops agent)', 
     );
     const target = randomUUID();
     const running = slow.a.onCommand(WORKER, signedCommand(op(), k, target));
-    await new Promise((r) => setTimeout(r, 50));
+    // Cancel once the verification is running (a fixed sleep could land after the op finished on a loaded runner).
+    await vi.waitFor(
+      () => {
+        expect(slow.sent.some((u) => u.commandId === target && u.state === 'running')).toBe(true);
+      },
+      { interval: 1 },
+    );
     await slow.a.onCommand(WORKER, signedCommand({ kind: 'ops.cancel', target }, k));
     await running;
     expect(aborted).toBe(true);
+    expect(slow.sent.filter((u) => u.kind === 'ops.cancel').at(-1)?.state).toBe('succeeded');
     const final = slow.sent.filter((u) => u.commandId === target).at(-1);
     expect(final?.state).toBe('cancelled');
+  });
+
+  it('a cancel accepted after every check was decided still ends the op cancelled, with the complete evidence', async () => {
+    // The race CI hit: the scenario set had finished (no `stoppedBy`) and the verifier was signing / removing its
+    // scratch when `ops.cancel` aborted it. The cancel was answered `succeeded`, so the op must not end `succeeded`.
+    const k = leaseKey();
+    const t = await verifier();
+    const complete = await t.v.run(OP_ID, op(), {
+      signal: new AbortController().signal,
+      progress: () => undefined,
+    });
+    expect(complete.evidence.stoppedBy).toBeUndefined();
+    let inVerifier!: () => void;
+    const entered = new Promise<void>((r) => {
+      inVerifier = r;
+    });
+    const { a, sent } = await agent(
+      {
+        verifyCapabilities: (_id, _o, opts) =>
+          new Promise((resolve) => {
+            // Ignores the abort like the verifier's post-run phase does: the evidence is already decided.
+            opts.signal.addEventListener('abort', () => {
+              resolve(complete);
+            });
+            inVerifier();
+          }),
+      },
+      k,
+    );
+    const target = randomUUID();
+    const running = a.onCommand(WORKER, signedCommand(op(), k, target));
+    await entered;
+    await a.onCommand(WORKER, signedCommand({ kind: 'ops.cancel', target }, k));
+    await running;
+    expect(sent.filter((u) => u.kind === 'ops.cancel').at(-1)?.state).toBe('succeeded');
+    const final = sent.filter((u) => u.commandId === target).at(-1);
+    expect(final).toMatchObject({
+      state: 'cancelled',
+      reason: 'cancelled',
+      capabilityVerify: { final: true },
+    });
+    if (final?.capabilityVerify?.final !== true) throw new Error('unreachable');
+    expect(final.capabilityVerify.signed).toEqual(complete);
   });
 });
 

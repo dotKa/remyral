@@ -49,6 +49,9 @@ Release tooling reads the notes of a release from its section here (falling back
   the same statement and emitted as it returns.
 - Worker: stopping the daemon did not wait for an update health-file write that a heartbeat had just started, so the
   write could still land in the data directory after the daemon reported it had stopped. The stop now waits for it.
+- Runtime capability verification ("Doğrula"): a cancel that reached the worker just after every check had been
+  decided was answered as accepted, yet the verification still reported "succeeded". Once a cancel is accepted the
+  verification now ends "cancelled"; its complete evidence is still delivered and stored.
 
 ## [0.9.0] - 2026-11-26
 

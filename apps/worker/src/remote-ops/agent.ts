@@ -1018,9 +1018,13 @@ export class RemoteOpsAgent {
       const e = signed.evidence;
       const passed = e.results.filter((r) => r.status === 'passed').length;
       const failed = e.results.filter((r) => r.status === 'failed').length;
+      // An `ops.cancel` answered `succeeded` promises a `cancelled` op. The cancel can land after the scenario set
+      // decided every check (while the verifier signs and removes its scratch): the evidence then stays as it is
+      // (complete, no `stoppedBy`) and is still delivered, but the op ends `cancelled`, as its cancel said.
+      const cancelled = e.stoppedBy === 'cancelled' || abort.signal.aborted;
       emit({
-        state: e.stoppedBy === 'cancelled' ? 'cancelled' : 'succeeded',
-        ...(e.stoppedBy === 'cancelled' ? { reason: 'cancelled' } : {}),
+        state: cancelled ? 'cancelled' : 'succeeded',
+        ...(cancelled ? { reason: 'cancelled' } : {}),
         detail: `${op.runtime} ${op.version}: ${String(passed)} passed, ${String(failed)} failed${
           e.stoppedBy === undefined || e.stoppedBy === 'cancelled' ? '' : ` (stopped: ${e.stoppedBy})`
         }`,
