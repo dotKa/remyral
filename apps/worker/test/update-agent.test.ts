@@ -157,7 +157,7 @@ describe('update agent (unprivileged half)', () => {
     });
     if (process.platform !== 'win32') expect((await stat(s.data.requestFile)).mode & 0o777).toBe(0o600);
     expect(s.host.started).toBe(1);
-    s.agent.stop();
+    await s.agent.stop();
   });
 
   const refusals: [
@@ -250,7 +250,7 @@ describe('update agent (unprivileged half)', () => {
     s.agent.onUpdateAvailable(offerFor(r, { rollback: true }));
     await s.agent.settled();
     expect(phases(s).slice(2)).toEqual(['downloading', 'activating']);
-    s.agent.stop();
+    await s.agent.stop();
   });
 
   it('a rollback offer to any other older signed release is refused before downloading', async () => {
@@ -296,7 +296,7 @@ describe('update agent (unprivileged half)', () => {
     canary.agent.onUpdateAvailable(offerFor(c));
     await canary.agent.settled();
     expect(phases(canary)).toEqual(['downloading', 'activating']);
-    canary.agent.stop();
+    await canary.agent.stop();
   });
 
   it('never activates while jobs run: drains, reports deferred, activates once idle', async () => {
@@ -311,7 +311,7 @@ describe('update agent (unprivileged half)', () => {
     await s.agent.settled();
     expect(phases(s)).toEqual(['downloading', 'deferred:jobs_running', 'activating']);
     await stat(s.data.requestFile);
-    s.agent.stop();
+    await s.agent.stop();
   });
 
   it('a forced update does not wait for jobs', async () => {
@@ -322,7 +322,7 @@ describe('update agent (unprivileged half)', () => {
     await s.agent.settled();
     expect(phases(s)).toEqual(['downloading', 'activating']);
     expect(s.host.drains).toEqual([]);
-    s.agent.stop();
+    await s.agent.stop();
   });
 
   it('reports failure when the privileged updater never acts, and gives up the drain', async () => {
@@ -395,6 +395,40 @@ describe('update agent (unprivileged half)', () => {
           JSON.parse(await readFile(s.data.healthFile, 'utf8').catch(() => '{}')) as Record<string, unknown>,
       )
       .toMatchObject({ schema: 1, version: '1.1.0', pid: 4242 });
+  });
+
+  it('stop waits for a health write a heartbeat started (nothing writes into the data dir after the stop)', async () => {
+    const base = nodeOps();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let writing = false;
+    const ops: FileOps = {
+      ...base,
+      rename: async (from, to) => {
+        if (to.endsWith('update-health.json')) {
+          writing = true;
+          await gate;
+        }
+        return base.rename(from, to);
+      },
+    };
+    const s = await setup(serving(signedRelease(key, '1.1.0')), { current: '1.1.0', ops });
+    s.agent.onHeartbeatSent();
+    await expect.poll(() => writing).toBe(true);
+    let stopped = false;
+    const stopping = s.agent.stop().then(() => {
+      stopped = true;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(JSON.parse(await readFile(s.data.healthFile, 'utf8'))).toMatchObject({
+      schema: 1,
+      version: '1.1.0',
+    });
   });
 
   it('proves health after session + heartbeat and reports the updater outcome exactly once', async () => {

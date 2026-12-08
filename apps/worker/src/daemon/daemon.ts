@@ -630,7 +630,8 @@ export class WorkerDaemon {
     } catch (error) {
       this.#log.warn('assistant stop notice failed', { err: error });
     }
-    this.deps.updates?.stop();
+    // A health-file write a heartbeat just started finishes first (it writes into the data dir).
+    await this.deps.updates?.stop();
     this.#stopTelemetry();
     try {
       // Runs stop without reporting; the master reconciles their leases (ADR-0004).
