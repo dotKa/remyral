@@ -1094,6 +1094,28 @@ export class RemoteOpsService {
                     },
                   }),
             };
+    // p5-claude-auth-health: a finished login / check / logout carries the runtime's login state; it goes into
+    // the stored report right away (the next CAPABILITIES may come later than the panel's refresh) — and before the
+    // operation's final state is written: the panel re-reads the machine's login as soon as it sees the operation
+    // finished, so a later write let it read the old state (the 2026-12-08 CI flake of p5-claude-auth-health).
+    if (terminal && u.login?.status !== undefined) {
+      const account = u.login.account;
+      if (account === undefined || account === 'default') {
+        await this.#recordLogin(session.workerId, {
+          runtime: u.login.runtime,
+          status: u.login.status,
+          checkedAt: now.toISOString(),
+          ...(u.login.reason === undefined ? {} : { reason: u.login.reason }),
+        });
+      } else {
+        // p13-runtime-accounts: an added account's login state (the stored account row).
+        await this.deps.pool.query(
+          `UPDATE runtime_accounts SET login_status = $4, login_reason = $5, login_checked_at = $6
+            WHERE worker_id = $1 AND runtime = $2 AND account_id = $3`,
+          [session.workerId, u.login.runtime, account, u.login.status, u.login.reason ?? null, now],
+        );
+      }
+    }
     await this.deps.pool.query(
       `UPDATE worker_ops
           SET state = $3, reason = $4, detail = $5, progress = COALESCE($6, progress),
@@ -1170,26 +1192,6 @@ export class RemoteOpsService {
       { workerId: session.workerId, opId: u.commandId, kind: u.kind, state: u.state, reason: u.reason },
       'remote operation update',
     );
-    // p5-claude-auth-health: a finished login / check / logout carries the runtime's login state; it goes into
-    // the stored report right away (the next CAPABILITIES may come later than the panel's refresh).
-    if (terminal && u.login?.status !== undefined) {
-      const account = u.login.account;
-      if (account === undefined || account === 'default') {
-        await this.#recordLogin(session.workerId, {
-          runtime: u.login.runtime,
-          status: u.login.status,
-          checkedAt: now.toISOString(),
-          ...(u.login.reason === undefined ? {} : { reason: u.login.reason }),
-        });
-      } else {
-        // p13-runtime-accounts: an added account's login state (the stored account row).
-        await this.deps.pool.query(
-          `UPDATE runtime_accounts SET login_status = $4, login_reason = $5, login_checked_at = $6
-            WHERE worker_id = $1 AND runtime = $2 AND account_id = $3`,
-          [session.workerId, u.login.runtime, account, u.login.status, u.login.reason ?? null, now],
-        );
-      }
-    }
     // p14-mcp-core: the tools a probe found go to the MCP catalog (untrusted text); a failure is shown on the server.
     if (terminal && row.kind === 'mcp.probe') {
       try {

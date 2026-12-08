@@ -169,6 +169,8 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
     await h.db.pool.query('UPDATE workers SET urgent_reserve = 0 WHERE id = $1', [workerId]);
   }
 
+  /** Every job a test submitted (a retried test cancels what an earlier try left waiting). */
+  const submitted: string[] = [];
   async function submit(prompt: string): Promise<string> {
     await ensureWorker();
     h.clock.advance(1_000);
@@ -177,7 +179,64 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
       spec: jobSpec({ prompt, runtime: 'claude-code' }),
     });
     expect(res.statusCode, res.body).toBe(201);
-    return res.json<{ job: { id: string } }>().job.id;
+    const id = res.json<{ job: { id: string } }>().job.id;
+    submitted.push(id);
+    return id;
+  }
+  /**
+   * Retry safety: a failed earlier try leaves Claude Code flagged signed out and its job waiting for a login. Cancel
+   * what is still queued, sign the runtime in again and wait until the master's stored capabilities say so.
+   */
+  async function resetLogin(): Promise<void> {
+    await ensureWorker();
+    for (const id of submitted.splice(0)) {
+      if ((await state(id)) !== 'QUEUED') continue;
+      const res = await admin.req('POST', `/jobs/${id}/cancel`, { reason: 'test reset' });
+      expect(res.statusCode, res.body).toBe(200);
+    }
+    if (login.isExpired('claude-code')) {
+      probeUsable = true;
+      expect((await login.check('claude-code')).status).toBe('logged_in');
+      worker?.daemon.refreshCapabilities();
+    }
+    await expect
+      .poll(
+        async () =>
+          (
+            await h.db.pool.query<{ authenticated: string }>(
+              `SELECT authenticated FROM worker_runtimes WHERE worker_id = $1 AND runtime = 'claude-code' AND present`,
+              [workerId],
+            )
+          ).rows[0]?.authenticated,
+        { timeout: 20_000 },
+      )
+      .toBe('yes');
+  }
+  /**
+   * Rewrites the job's stored login-wait start. Under the scheduler's dispatch lock: a dispatch pass reads the stored
+   * start (`#loginWait`) and writes the schedule status back a moment later, so an unlocked write landing between the
+   * two is overwritten with the start the pass read — and the job keeps waiting (the 2026-12-08 CI flake).
+   */
+  async function setLoginWaitStart(id: string, since: string): Promise<void> {
+    const client = await h.db.pool.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', ['remyral:dispatch']);
+      try {
+        const res = await client.query(
+          `UPDATE job_schedule_status
+              SET reasons = (SELECT jsonb_agg(CASE WHEN r->>'code' = 'runtime_not_authenticated'
+                                                   THEN r || jsonb_build_object('waitingSince', $2::text) ELSE r END)
+                               FROM jsonb_array_elements(reasons) r)
+            WHERE job_id = $1 AND reasons @> '[{"code":"runtime_not_authenticated"}]'::jsonb`,
+          [id, since],
+        );
+        expect(res.rowCount).toBe(1);
+      } finally {
+        await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', ['remyral:dispatch']);
+      }
+    } finally {
+      client.release();
+    }
   }
   async function detail(id: string): Promise<Detail> {
     const res = await admin.req('GET', `/jobs/${id}`);
@@ -261,6 +320,7 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
   });
 
   it('the wait is bounded: after the login wait the job fails with runtime_not_authenticated', async () => {
+    await resetLogin();
     probeUsable = false;
     const expired = await submit('login expired');
     await expect.poll(() => state(expired), { timeout: 20_000 }).toBe('FAILED');
@@ -273,14 +333,7 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
       .toBe(true);
     // The job has been waiting for longer than the login wait (31 minutes ago).
     const since = new Date(h.clock.now().getTime() - 31 * 60_000).toISOString();
-    await h.db.pool.query(
-      `UPDATE job_schedule_status
-          SET reasons = (SELECT jsonb_agg(CASE WHEN r->>'code' = 'runtime_not_authenticated'
-                                               THEN r || jsonb_build_object('waitingSince', $2::text) ELSE r END)
-                           FROM jsonb_array_elements(reasons) r)
-        WHERE job_id = $1`,
-      [late, since],
-    );
+    await setLoginWaitStart(late, since);
     await expect.poll(() => state(late), { timeout: 20_000 }).toBe('FAILED');
     expect(await failure(late)).toMatch(/runtime_not_authenticated .*still signed out/);
   });

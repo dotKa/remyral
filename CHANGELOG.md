@@ -33,6 +33,9 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Fixed
 
+- Machines: a finished login Check (or login / logout) now stores the runtime's new login state before the operation
+  reads as finished, so the machine page no longer briefly shows the old state (for example Unknown) right after a
+  Check completes.
 - Recovery: when a worker reconnected while the master was reconciling one of its lost jobs, the master could retry
   the job instead of resuming the attempt the worker was still running; the worker then declined the retry ("another
   attempt of this job is running here"). The reconciler now decides on one consistent view of the worker's report.
