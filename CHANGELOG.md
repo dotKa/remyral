@@ -47,6 +47,8 @@ Release tooling reads the notes of a release from its section here (falling back
   were emitted only after a further read, so a reader could already see the new state without its events, and a
   concurrent change could make one event compare the wrong rows. They are now computed from the row before and after
   the same statement and emitted as it returns.
+- Worker: stopping the daemon did not wait for an update health-file write that a heartbeat had just started, so the
+  write could still land in the data directory after the daemon reported it had stopped. The stop now waits for it.
 
 ## [0.9.0] - 2026-11-26
 

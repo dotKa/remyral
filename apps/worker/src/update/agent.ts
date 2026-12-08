@@ -56,7 +56,8 @@ export interface DaemonUpdateHooks {
   onSessionEstablished(negotiatedVersion: string): void;
   onHeartbeatSent(): void;
   onUpdateAvailable(offer: UpdateOffer): void;
-  stop(): void;
+  /** Stops the timers and resolves once a health-file write already started has finished. */
+  stop(): Promise<void>;
 }
 
 export interface UpdateAgentDeps {
@@ -119,6 +120,8 @@ export class UpdateAgent implements DaemonUpdateHooks {
   #sessionEstablishedAt: Date | null = null;
   #healthWritten = false;
   #healthWriting = false;
+  /** The health-file write in progress (the daemon's stop waits for it: nothing writes into the data dir after). */
+  #healthWrite: Promise<void> = Promise.resolve();
   #busy: Promise<void> = Promise.resolve();
   #inFlight: string | null = null;
   #activationTimer: NodeJS.Timeout | null = null;
@@ -152,7 +155,7 @@ export class UpdateAgent implements DaemonUpdateHooks {
     if (!this.#healthWritten && !this.#healthWriting && this.#sessionEstablishedAt !== null) {
       // A failed write is retried on the next heartbeat: without the file the updater rolls this version back.
       this.#healthWriting = true;
-      void this.#writeHealth(this.#sessionEstablishedAt)
+      this.#healthWrite = this.#writeHealth(this.#sessionEstablishedAt)
         .then((ok) => {
           this.#healthWritten = ok;
         })
@@ -206,12 +209,13 @@ export class UpdateAgent implements DaemonUpdateHooks {
     await this.#busy;
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     this.#stopped = true;
     if (this.#activationTimer !== null) clearTimeout(this.#activationTimer);
     this.#activationTimer = null;
     if (this.#followUpTimer !== null) clearInterval(this.#followUpTimer);
     this.#followUpTimer = null;
+    await this.#healthWrite.catch(() => undefined);
   }
 
   // ------------------------------------------------------------------ attempt
