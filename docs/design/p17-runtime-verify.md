@@ -78,7 +78,9 @@ key, worker id, command id, 2-minute window, replay protection). `CapabilityVeri
 - **evidence:** OPS_UPDATE `succeeded` (or `cancelled`) with `capabilityVerify: { final: true, signed }` — the evidence
   (runtime, runtime version, adapter revision, OS, arch, worker id, worker version, the master's op id, start, end,
   duration, auth mode, sandbox profile, budget, `stoppedBy`, tokens, cost, the declared table, the results) signed by the
-  **device key** over `remyral-capability-evidence/v1\n<workerId>\n<opId>\n<sha256(canonical evidence)>`;
+  **device key** over `remyral-capability-evidence/v1\n<workerId>\n<opId>\n<sha256(canonical evidence)>`; an
+  `ops.cancel` the worker answered `succeeded` always ends the op `cancelled`, also when it landed after every check was
+  decided (the evidence is then complete, without `stoppedBy`, and still delivered);
 - **local opt-out:** new group `remoteOps.disabled: [verify]` (refused `disabled_locally`).
 
 CAPABILITIES carry per runtime `verification: { adapterVersion, declared }`. The reported capability statuses stay the
