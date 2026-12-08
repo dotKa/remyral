@@ -909,13 +909,17 @@ export class ChatStore {
     await this.deps.pool.query('UPDATE chat_turns SET tool_calls = tool_calls + 1 WHERE id = $1', [turnId]);
   }
 
-  /** Ends a turn once (later updates are ignored); returns false when it had already ended. */
+  /**
+   * Ends a turn once (later updates are ignored); returns false when it had already ended. Pass the transaction that
+   * also stores the end's messages so nobody sees an ended turn without them.
+   */
   async finishTurn(
     turnId: string,
     end: { state: 'done' | 'failed' | 'cancelled'; reason?: string; usage?: AssistantUsage },
+    db: Queryable = this.deps.pool,
   ): Promise<boolean> {
     const u = end.usage;
-    const { rowCount } = await this.deps.pool.query(
+    const { rowCount } = await db.query(
       `UPDATE chat_turns
           SET state = $2, reason = $3, input_tokens = $4, output_tokens = $5, cache_read_tokens = $6,
               cache_write_tokens = $7, cost_usd = $8, provenance = $9, auth_mode = $10, finished_at = $11
