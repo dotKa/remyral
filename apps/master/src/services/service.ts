@@ -157,6 +157,10 @@ interface Row {
   network_applies: boolean | null;
 }
 
+/** What a stored change's events are computed from (the row before and after the same statement). */
+type Observed = Pick<Row, 'state' | 'health' | 'url' | 'desired'>;
+type Changed = Observed & Pick<Row, 'id' | 'project' | 'worker_id' | 'name'>;
+
 const COLS = `s.id::text AS id, s.project, s.worker_id, w.display_name AS worker_name, s.name, s.spec, s.revision,
   s.desired, s.state, s.health, s.detail, s.tunnel_mode, s.tunnel_state, s.tunnel_detail, s.tunnel_id::text AS tunnel_id,
   s.tunnel_protect, s.tunnel_name, s.url, s.pid, s.started_at, s.restarts, s.exit_code, s.cpu_percent, s.memory_bytes,
@@ -184,6 +188,31 @@ export class ServiceRegistry {
     if (!UUID.test(id)) return null;
     const { rows } = await this.deps.pool.query<Row>(`SELECT ${COLS} ${FROM} WHERE s.id = $1`, [id]);
     return rows[0] ?? null;
+  }
+
+  /**
+   * Stores one change of a service and emits its events at once. The row before the change is read by the SAME
+   * statement (locked, so concurrent writers serialise): the events compare exactly the row this write replaced with the
+   * one it produced, and they are emitted as the write returns — not after a further read, while readers of the
+   * committed row (the panel, the API) could already see the new state without its events. Returns false when no row
+   * matched (`extraWhere`).
+   */
+  async #change(id: string, set: string, params: readonly unknown[], extraWhere = ''): Promise<boolean> {
+    const { rows } = await this.deps.pool.query<
+      Changed & { b_state: string; b_health: string; b_url: string | null; b_desired: Row['desired'] }
+    >(
+      `UPDATE services SET ${set}
+         FROM (SELECT id AS b_id, state AS b_state, health AS b_health, url AS b_url, desired AS b_desired
+                 FROM services WHERE id = $1 FOR UPDATE) b
+        WHERE services.id = b.b_id ${extraWhere}
+        RETURNING b.b_state, b.b_health, b.b_url, b.b_desired, services.id::text AS id, services.project,
+                  services.worker_id, services.name, services.state, services.health, services.url, services.desired`,
+      [id, ...params],
+    );
+    const r = rows[0];
+    if (r === undefined) return false;
+    this.#emit({ state: r.b_state, health: r.b_health, url: r.b_url, desired: r.b_desired }, r);
+    return true;
   }
 
   /** The project of a service (route authorization); null when it does not exist. */
@@ -641,18 +670,16 @@ export class ServiceRegistry {
     const remove = opts.remove === true;
     const reason = (opts.reason ?? (remove ? 'removed' : 'stopped')).slice(0, 200);
     const now = this.deps.clock();
-    await this.deps.pool.query(
-      `UPDATE services SET desired = $2, stopped_at = COALESCE(stopped_at, $3), stop_reason = $4, updated_at = $3,
-         state = CASE WHEN state = 'pending' THEN 'stopped' ELSE state END
-       WHERE id = $1`,
-      [id, remove ? 'removed' : 'stopped', now, reason],
+    await this.#change(
+      id,
+      `desired = $2, stopped_at = COALESCE(stopped_at, $3), stop_reason = $4, updated_at = $3,
+         state = CASE WHEN state = 'pending' THEN 'stopped' ELSE state END`,
+      [remove ? 'removed' : 'stopped', now, reason],
     );
     await this.#audit(c, remove ? 'service.remove' : 'service.stop', r, { reason });
     await this.#closeTunnel(r, reason);
     await this.#sendControl(r.worker_id, id, remove ? 'remove' : 'stop', reason);
-    const after = await this.#row(id);
-    if (after !== null) this.#emit(r, after);
-    return this.#view(after ?? r);
+    return this.#view((await this.#row(id)) ?? r);
   }
 
   async #closeTunnel(r: Row, reason: string): Promise<void> {
@@ -797,18 +824,17 @@ export class ServiceRegistry {
     const { refused } = await checkVaultRefs(this.deps.pool, r.project, spec.secretEnv, { eligible: true });
     if (refused.length > 0) {
       const now = this.deps.clock();
-      await this.deps.pool.query(
-        `UPDATE services SET desired = 'stopped', stopped_at = $2, stop_reason = $3, updated_at = $2
-          WHERE id = $1 AND desired = 'running'`,
-        [r.id, now, `vault_credential_not_available: ${refused.join(', ')}`.slice(0, 300)],
+      await this.#change(
+        r.id,
+        `desired = 'stopped', stopped_at = $2, stop_reason = $3, updated_at = $2`,
+        [now, `vault_credential_not_available: ${refused.join(', ')}`.slice(0, 300)],
+        "AND services.desired = 'running'",
       );
       this.deps.log.warn(
         { serviceId: r.id, env: refused },
         'service not started: vault secret no longer available',
       );
       await this.#sendControl(r.worker_id, r.id, 'stop', 'stopped').catch(() => undefined);
-      const after = await this.#row(r.id);
-      if (after !== null) this.#emit(r, after);
       return false;
     }
     const issuedAt = this.deps.clock().toISOString();
@@ -1005,16 +1031,15 @@ export class ServiceRegistry {
     }
     const now = this.deps.clock();
     const quickUrl = before.tunnel_mode === 'quick' ? (p.tunnel?.url ?? null) : undefined;
-    await this.deps.pool.query(
-      `UPDATE services SET state = $2, health = $3, detail = $4, pid = $5, started_at = $6, restarts = $7,
+    await this.#change(
+      p.serviceId,
+      `state = $2, health = $3, detail = $4, pid = $5, started_at = $6, restarts = $7,
          exit_code = $8, cpu_percent = $9, memory_bytes = $10, tunnel_state = COALESCE($11, tunnel_state),
          tunnel_detail = CASE WHEN $11::text IS NULL THEN tunnel_detail ELSE $12 END,
          url = CASE WHEN $13::boolean THEN $14 ELSE url END,
          healthy_at = CASE WHEN $3 = 'healthy' AND health <> 'healthy' THEN $15 ELSE healthy_at END,
-         status_at = $15, updated_at = $15
-       WHERE id = $1`,
+         status_at = $15, updated_at = $15`,
       [
-        p.serviceId,
         p.state,
         p.health,
         p.detail ?? null,
@@ -1031,8 +1056,6 @@ export class ServiceRegistry {
         now,
       ],
     );
-    const after = await this.#row(p.serviceId);
-    if (after !== null) this.#emit(before, after);
     if (p.state === 'refused') {
       await this.deps.audit.record({
         actor: { type: 'worker', id: session.workerId },
@@ -1043,6 +1066,7 @@ export class ServiceRegistry {
       });
     }
     // A named tunnel waits for its connector once the service runs.
+    const after = await this.#row(p.serviceId);
     if (
       after?.tunnel_mode === 'named' &&
       after.tunnel_id !== null &&
@@ -1057,7 +1081,7 @@ export class ServiceRegistry {
     this.#pendingLogs.get(p.requestId)?.(p);
   }
 
-  #emit(before: Row | null, after: Row): void {
+  #emit(before: Observed | null, after: Changed): void {
     const kinds = serviceTransitions(
       before === null
         ? null
@@ -1293,17 +1317,16 @@ export class ServiceRegistry {
     for (const r of rows) {
       try {
         if (r.desired === 'running') {
-          await this.deps.pool.query(
-            `UPDATE services SET desired = 'stopped', stopped_at = $2, stop_reason = 'expired', updated_at = $2,
+          await this.#change(
+            r.id,
+            `desired = 'stopped', stopped_at = $2, stop_reason = 'expired', updated_at = $2,
                state = CASE WHEN state IN ('pending', 'starting', 'running', 'unhealthy', 'restarting') THEN 'expired'
-                            ELSE state END
-             WHERE id = $1 AND desired = 'running'`,
-            [r.id, now],
+                            ELSE state END`,
+            [now],
+            "AND services.desired = 'running'",
           );
           await this.#audit(system, 'service.expire', r);
           await this.#sendControl(r.worker_id, r.id, 'stop', 'expired');
-          const after = await this.#row(r.id);
-          if (after !== null) this.#emit(r, after);
         }
         await this.#closeTunnel(r, r.desired === 'running' ? 'expired' : (r.stop_reason ?? 'stopped'));
         n++;

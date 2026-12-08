@@ -216,6 +216,10 @@ describeIntegration('services (integration, p15-services)', { timeout: 180_000 }
   });
 
   it('start from a running job: RBAC, signed SERVICE_START, no job slot, status → URL, events, logs', async () => {
+    // A CI retry starts over: the service a failed attempt left would answer "name taken" (409) to every start below.
+    await h.db.pool.query("UPDATE services SET desired = 'removed' WHERE project = $1 AND name = 'web'", [
+      PROJECT,
+    ]);
     const job = await runningJob();
     const before = await h.db.pool.query<{ n: number }>(
       'SELECT running_jobs AS n FROM workers WHERE id = $1',
@@ -636,5 +640,53 @@ describeIntegration('services (integration, p15-services)', { timeout: 180_000 }
     status(id, { revision: next.payload.revision, state: 'stopped', exitCode: 0, detail: 'exited' });
     const ended = await waitFor(async () => (await h.app.services.resolveUrl(sub, id))?.ended ?? null);
     expect(ended).toMatchObject({ state: 'stopped', exitCode: 0 });
+  });
+
+  it('a stored status change has its events by the time anyone can read it (before / after from one statement)', async () => {
+    const job = await runningJob();
+    const res = await operator.req(
+      'POST',
+      `/projects/${PROJECT}/services`,
+      startBody(job.id, { name: 'gated', port: 5181 }),
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    const id = res.json<{ service: { id: string } }>().service.id;
+    await nextStart(id);
+    // Hold every full service read the master makes after the status is stored: the committed row is visible here
+    // (plain SQL below) while the registry's own follow-up reads wait.
+    const pool = h.db.pool;
+    const query = pool.query.bind(pool) as (...a: unknown[]) => Promise<unknown>;
+    let stored = false;
+    let release = (): void => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    pool.query = ((...args: unknown[]) => {
+      const text = typeof args[0] === 'string' ? args[0] : '';
+      if (/^\s*UPDATE services SET state = \$2/.test(text)) stored = true;
+      else if (stored && text.includes('AS network_applies')) return gate.then(() => query(...args));
+      return query(...args);
+    }) as typeof pool.query;
+    try {
+      status(id, {
+        state: 'running',
+        health: 'healthy',
+        tunnel: { state: 'running', url: 'https://calm-owl.trycloudflare.com' },
+      });
+      await waitFor(async () => {
+        const r = await h.db.pool.query<{ state: string }>('SELECT state FROM services WHERE id = $1', [id]);
+        return r.rows[0]?.state === 'running';
+      });
+      expect(events.filter((e) => e.serviceId === id).map((e) => e.kind)).toEqual(
+        expect.arrayContaining(['service.url_up', 'service.healthy']),
+      );
+    } finally {
+      pool.query = query as typeof pool.query;
+      release();
+    }
+    expect((await operator.req('POST', `/services/${id}/stop`, { remove: true })).statusCode).toBe(200);
+    expect(events.filter((e) => e.serviceId === id).map((e) => e.kind)).toEqual(
+      expect.arrayContaining(['service.removed']),
+    );
   });
 });

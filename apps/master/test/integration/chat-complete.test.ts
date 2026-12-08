@@ -320,6 +320,50 @@ describeIntegration(
       expect(audit.rows[0]?.n).toBe(1);
     });
 
+    it('a turn shows as running until its end line is stored (never "no turn" without the answer / error)', async () => {
+      const t = await newThread();
+      const sent = await owner.req('POST', `/chat/threads/${t}/messages`, { text: 'long one [[slow 2000]]' });
+      expect(sent.statusCode, sent.body).toBe(202);
+      await expect
+        .poll(async () => ((await detail(owner, t)).turn as { state?: string } | null)?.state, {
+          timeout: 15_000,
+        })
+        .toBe('running');
+      // Hold every transaction the master opens from here on — the one that stores the turn's end among them — so the
+      // gap between "the turn ended" and "its error line is stored" stays open while the conversation is read.
+      const pool = h.db.pool;
+      const connect = pool.connect.bind(pool);
+      let release = (): void => undefined;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      let reached = (): void => undefined;
+      const held = new Promise<void>((r) => {
+        reached = r;
+      });
+      pool.connect = ((...args: unknown[]) => {
+        // pg's own pool.query checks out with a callback: only promise-style checkouts (transactions) are held.
+        if (args.length > 0) return (connect as (...a: unknown[]) => unknown)(...args);
+        reached();
+        return gate.then(() => connect());
+      }) as typeof pool.connect;
+      try {
+        expect((await owner.req('POST', `/chat/threads/${t}/cancel`)).statusCode).toBe(202);
+        await held;
+        for (let i = 0; i < 5; i++) {
+          const d = await detail(owner, t);
+          // A conversation without a turn has the turn's end line; with one, a new message is refused as busy.
+          if (d.turn === null) expect(current(d).at(-1)?.role).toBe('error');
+          await new Promise((r) => setTimeout(r, 50));
+        }
+      } finally {
+        pool.connect = connect;
+        release();
+      }
+      await idle(owner, t);
+      expect(current(await detail(owner, t)).at(-1)?.role).toBe('error');
+    });
+
     it('a turn that acted is not replayed without confirmation (409 turn_acted with what it did)', async () => {
       claude.script(/^note me/, async ({ call }) => {
         await call('notify_me', { title: 'Queue', message: 'Three jobs wait.' });

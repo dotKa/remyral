@@ -39,6 +39,14 @@ Release tooling reads the notes of a release from its section here (falling back
 - Git flow: merges approved together ("Birleştirmeleri birlikte onayla") could run in a different order than they
   were approved, so a later merge of the same file could land first and the earlier one was refused with
   "conflicts: …". Merges into one target now always run in approval order (migration 0223 records it). (#4)
+- Ops chat: when an answer ended (done, stopped or failed), the conversation could briefly show no running turn
+  before the answer or its error line was stored; a message sent in that moment was placed before the answer it
+  followed, and Retry could see the user's message as the last one. The end of a turn and its answer or error line
+  are now stored together, and the turn shows as running until they are.
+- Services: the `service.url_up` / `service.healthy` / `service.down` / `service.removed` events of a stored change
+  were emitted only after a further read, so a reader could already see the new state without its events, and a
+  concurrent change could make one event compare the wrong rows. They are now computed from the row before and after
+  the same statement and emitted as it returns.
 
 ## [0.9.0] - 2026-11-26
 

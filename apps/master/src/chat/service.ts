@@ -59,7 +59,7 @@ import type { RateLimiter } from '../auth/rate-limit.js';
 import type { Role } from '../auth/users.js';
 import { loadSubject } from '../authz/authorizer.js';
 import { roleAtLeast, type Subject } from '../authz/model.js';
-import { type Pool, withTransaction } from '../db/pool.js';
+import { type Pool, type Queryable, withTransaction } from '../db/pool.js';
 import { completeDelivery, type DeliveryRef, fenceDelivery, noteDeliveryMessage } from './deliveries.js';
 import { HttpError } from '../http/errors.js';
 import {
@@ -954,6 +954,11 @@ interface MirroredTurn {
 export class ChatService {
   readonly #turns = new Map<string, ActiveTurn>();
   readonly #byThread = new Map<string, string>();
+  /**
+   * threadId → a turn whose end is being stored: it no longer takes updates, but the conversation still shows it
+   * until its end (turn row and end messages, one transaction) is committed — "no turn" never shows before the answer.
+   */
+  readonly #ending = new Map<string, ActiveTurn>();
   /** threadId → a turn running on another replica (p5-ops-chat-next). */
   readonly #mirror = new Map<string, MirroredTurn>();
   readonly #redactor = new Redactor({ rules: DEFAULT_RULES });
@@ -1496,6 +1501,8 @@ export class ChatService {
     const t = id === undefined ? undefined : this.#turns.get(id);
     if (t !== undefined)
       return { turn: { id: t.id, state: t.grace === undefined ? t.state : 'reconnecting', text: t.text } };
+    const e = this.#ending.get(threadId);
+    if (e !== undefined) return { turn: { id: e.id, state: e.state, text: e.text } };
     const m = this.#mirrored(threadId);
     return { turn: m === undefined ? null : { id: m.id, state: m.state, text: m.text } };
   }
@@ -3717,6 +3724,8 @@ export class ChatService {
       await this.#cancelTurn(t, 'user stopped');
       return;
     }
+    // Its end is being stored right now: nothing left to stop.
+    if (this.#ending.has(threadId)) return;
     const m = this.#mirrored(threadId);
     const bus = this.deps.bus;
     if (m === undefined || bus === undefined)
@@ -4753,10 +4762,20 @@ export class ChatService {
     t.grace = undefined;
     if (this.#byThread.get(t.threadId) === t.id) this.#byThread.delete(t.threadId);
     this.deps.observe?.ended(t.id, end.state, end.reason?.replace(/[^a-z0-9_]/g, '_').slice(0, 64));
-    await this.#record(t, end);
+    this.#ending.set(t.threadId, t);
+    try {
+      await this.#record(t, end);
+    } finally {
+      if (this.#ending.get(t.threadId) === t) this.#ending.delete(t.threadId);
+    }
   }
 
-  /** Persists the end of a turn once (the turn row is the gate) and tells the thread's views. */
+  /**
+   * Persists the end of a turn once (the turn row is the gate) and tells the thread's views. The turn row's end and the
+   * end's messages (the answer; or the partial text and the error line) are ONE transaction: a reader — the console, a
+   * peer replica, `send` / retry / the queue — never sees an ended turn whose answer or error line is not stored yet
+   * (a message sent in that gap would otherwise be numbered before the answer it follows).
+   */
   async #record(
     t: ActiveTurn,
     end: {
@@ -4770,30 +4789,44 @@ export class ChatService {
   ): Promise<void> {
     if (this.#mirror.get(t.threadId)?.id === t.id) this.#mirror.delete(t.threadId);
     const reason = end.reason?.replace(/[^a-z0-9_]/g, '_').slice(0, 64);
-    const ok = await this.deps.store.finishTurn(t.id, {
-      state: end.state,
-      ...(reason === undefined ? {} : { reason }),
-      ...(end.usage === undefined ? {} : { usage: end.usage }),
-    });
-    if (!ok) return;
+    const ended = (tx: Queryable): Promise<boolean> =>
+      this.deps.store.finishTurn(
+        t.id,
+        {
+          state: end.state,
+          ...(reason === undefined ? {} : { reason }),
+          ...(end.usage === undefined ? {} : { usage: end.usage }),
+        },
+        tx,
+      );
+    type Stored =
+      | { readonly kind: 'gone' }
+      | { readonly kind: 'ended'; readonly messages: readonly MessageView[] }
+      | { readonly kind: 'unrecorded'; readonly err: unknown };
+    let stored: Stored;
+    try {
+      stored = await withTransaction(this.deps.pool, async (tx): Promise<Stored> => {
+        // The conversation first, then the turn: the lock order of `send` and the queue's delivery.
+        await tx.query('SELECT 1 FROM chat_threads WHERE id = $1 FOR UPDATE', [t.threadId]);
+        if (!(await ended(tx))) return { kind: 'gone' };
+        return { kind: 'ended', messages: await this.#endMessages(t, end, reason, tx) };
+      });
+    } catch (err) {
+      // The thread may have been deleted meanwhile: the turn still ends (without its lines).
+      stored = { kind: 'unrecorded', err };
+      if (!(await ended(this.deps.pool).catch(() => false))) return;
+    }
+    if (stored.kind === 'gone') return;
     // p18-plan-mode: a plan's continuation turn ended (progress, a stall, or the next item).
     const plans = this.deps.plans?.() ?? null;
     if (plans !== null) void plans.turnEnded({ turnId: t.id, threadId: t.threadId, state: end.state });
     try {
+      if (stored.kind === 'unrecorded') {
+        this.deps.log.debug({ err: stored.err, turnId: t.id }, 'turn end not recorded in the thread');
+        return;
+      }
+      for (const message of stored.messages) this.deps.streams.publish(t.threadId, 'message', message);
       if (end.state === 'done') {
-        const text = end.text !== undefined && end.text.trim() !== '' ? end.text : t.text;
-        // p16-chat-complete: a regenerated / retried answer says which engine and model it came from.
-        const regenerated =
-          t.origin === 'regenerate' || t.origin === 'retry'
-            ? { regenerated: { origin: t.origin, runtime: t.runtime ?? null, model: t.model ?? null } }
-            : null;
-        const message = await this.deps.store.addMessage(t.threadId, {
-          role: 'assistant',
-          content: text.trim() === '' ? '(The assistant gave no answer.)' : text,
-          turnId: t.id,
-          ...(regenerated === null ? {} : { meta: regenerated }),
-        });
-        this.deps.streams.publish(t.threadId, 'message', message);
         this.deps.streams.publish(t.threadId, 'done', { turnId: t.id });
         // p15-workflow-ai: one automatic repair turn after an invalid workflow draft (never fails this turn); without
         // one, p16-workflow-quality: a turn that ends with refused drafts and no valid card of that kind says so once.
@@ -4809,37 +4842,68 @@ export class ChatService {
         })();
         return;
       }
-      if (t.text.trim() !== '') {
-        // Keep what was already said.
-        const partial = await this.deps.store.addMessage(t.threadId, {
-          role: 'assistant',
-          content: t.text,
+      const line = stored.messages.at(-1);
+      if (line !== undefined)
+        this.deps.streams.publish(t.threadId, 'error', {
           turnId: t.id,
+          reason: reason ?? null,
+          message: line.content,
         });
-        this.deps.streams.publish(t.threadId, 'message', partial);
-      }
-      const base = REASONS[reason ?? ''] ?? `The assistant failed (${reason ?? 'unknown'}).`;
-      const text = end.detail === undefined || end.state === 'cancelled' ? base : `${base} ${end.detail}`;
-      const message = await this.deps.store.addMessage(t.threadId, {
-        role: 'error',
-        content: text.slice(0, 1000),
-        meta: { reason: reason ?? null },
-        turnId: t.id,
-      });
-      this.deps.streams.publish(t.threadId, 'message', message);
-      this.deps.streams.publish(t.threadId, 'error', {
-        turnId: t.id,
-        reason: reason ?? null,
-        message: message.content,
-      });
-    } catch (err) {
-      // The thread may have been deleted meanwhile.
-      this.deps.log.debug({ err, turnId: t.id }, 'turn end not recorded in the thread');
     } finally {
       // p22-chat-queue: any end (done, failed, stopped) delivers the messages that waited — after the end's own rows,
       // so they follow the answer; a turn continued elsewhere delivers when its successor ends.
       if (end.continues !== true) this.#drainSoon(t.threadId);
     }
+  }
+
+  /** The messages that close a turn (in the transaction that ends it): the answer, or the partial text and the error. */
+  async #endMessages(
+    t: ActiveTurn,
+    end: { state: 'done' | 'failed' | 'cancelled'; detail?: string; text?: string },
+    reason: string | undefined,
+    tx: Queryable,
+  ): Promise<MessageView[]> {
+    if (end.state === 'done') {
+      const text = end.text !== undefined && end.text.trim() !== '' ? end.text : t.text;
+      // p16-chat-complete: a regenerated / retried answer says which engine and model it came from.
+      const regenerated =
+        t.origin === 'regenerate' || t.origin === 'retry'
+          ? { regenerated: { origin: t.origin, runtime: t.runtime ?? null, model: t.model ?? null } }
+          : null;
+      return [
+        await this.deps.store.addMessage(
+          t.threadId,
+          {
+            role: 'assistant',
+            content: text.trim() === '' ? '(The assistant gave no answer.)' : text,
+            turnId: t.id,
+            ...(regenerated === null ? {} : { meta: regenerated }),
+          },
+          tx,
+        ),
+      ];
+    }
+    const out: MessageView[] = [];
+    if (t.text.trim() !== '') {
+      // Keep what was already said.
+      out.push(
+        await this.deps.store.addMessage(
+          t.threadId,
+          { role: 'assistant', content: t.text, turnId: t.id },
+          tx,
+        ),
+      );
+    }
+    const base = REASONS[reason ?? ''] ?? `The assistant failed (${reason ?? 'unknown'}).`;
+    const text = end.detail === undefined || end.state === 'cancelled' ? base : `${base} ${end.detail}`;
+    out.push(
+      await this.deps.store.addMessage(
+        t.threadId,
+        { role: 'error', content: text.slice(0, 1000), meta: { reason: reason ?? null }, turnId: t.id },
+        tx,
+      ),
+    );
+    return out;
   }
 
   /**
