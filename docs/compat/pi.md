@@ -23,6 +23,15 @@ Status legend used in this file:
 
 ## 2. Pinned versions
 
+**Override 2026-12-08: `minimatch` 11.0.10 in the 1.8.0 lock** (`overrides` in `infra/worker/images/pi/package.json`,
+docs/security/dependency-policy.md §4). Pi 1.8.0, the latest release, requires `minimatch` 11.0.9 exactly, which has
+GHSA-3924-r96c-gp9w (low: a `__proto__` options key bypasses the cache-key weighting); 11.0.10 (released 2026-11-30)
+fixes it with the same dependencies, and only `node_modules/minimatch` changed in the lock. The worker's install set
+follows the lock; installs are keyed by version, so a machine that already has 1.8.0 (worker 1.2.22–1.2.24) keeps
+11.0.9 until Pi 1.8.0 is reinstalled on it. `pi-real`, `pi-assistant-real` and `pi-subtasks-real` passed on
+darwin-arm64 against `npm ci` of the lock (31 tests). Remove the override when a Pi release depends on `minimatch`
+≥ 11.0.10.
+
 **Pin moved 2026-12-04: `@earendil-works/pi-coding-agent@1.8.0`** (released 2026-12-03, older than the 24 h minimum
 release age when the lock was generated). Reason: 1.6.0 depends on `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m,
 critical; GHSA-m6qr-m48x-3xhh, high) and `minimatch` 11.0.3 (GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4 and
