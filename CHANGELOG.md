@@ -33,6 +33,9 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Fixed
 
+- Worker (Windows): stopping the worker while its startup job runner self-test was still running left that PowerShell
+  process behind, holding `remyral-jobrun.ps1` in the data directory open. The worker's stop now cancels the
+  self-test and waits until its process has exited (and for a per-job account self-test already under way).
 - Machines: a finished login Check (or login / logout) now stores the runtime's new login state before the operation
   reads as finished, so the machine page no longer briefly shows the old state (for example Unknown) right after a
   Check completes.

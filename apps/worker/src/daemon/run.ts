@@ -1550,6 +1550,9 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
     return await daemon.done;
   } finally {
     clearInterval(keepAlive);
+    // A sandbox readiness check still running (the Windows job runner self-test, which keeps its script in the data
+    // dir open) is cancelled, and its process has exited before the worker counts as stopped.
+    await wiring.sandbox?.runners.stop();
     wiring.packageCaches.stop();
     hygiene.stop();
     loginHealth.stop();
