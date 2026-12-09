@@ -53,6 +53,11 @@ export interface SandboxRunners {
    * For CAPABILITIES.profileConcurrency (p9-queue-priority).
    */
   hostRestrictedConcurrency(): number;
+  /**
+   * Worker stop: cancels the background readiness checks started here (the Windows job runner self-test is killed)
+   * and resolves once they have settled, so no check process or file write outlives the daemon. Idempotent.
+   */
+  stop(): Promise<void>;
   runner(profile: SandboxProfile): SandboxRunner;
   capabilities(opts: {
     runtime: RuntimeKind;
@@ -113,11 +118,24 @@ export async function createSandboxRunners(opts: {
   // `required` but unusable → the host runner refuses instead of running unconfined.
   const seatbeltAvailable = platform === 'darwin' ? (await seatbeltStatus(platform)).available : false;
   const installDir = opts.installDir ?? defaultInstallDir();
+  // Background checks started here (tracked so stop() can wait for them) and the signal that cancels them.
+  const stopping = new AbortController();
+  const background = new Set<Promise<unknown>>();
+  const track = <T>(p: Promise<T>): Promise<T> => {
+    const settled = p.then(
+      () => undefined,
+      () => undefined,
+    );
+    background.add(settled);
+    void settled.then(() => background.delete(settled));
+    return p;
+  };
   const locate = (): Promise<JobRunnerState> =>
     locateJobRunner({
       configured: s.windowsJobHelper,
       installDir,
       dataDir: opts.dataDir,
+      signal: stopping.signal,
       ...(opts.runFile === undefined ? {} : { run: opts.runFile }),
     });
   // The self-test starts PowerShell, which on a cold Windows machine takes seconds (18.7 s measured on a CI runner):
@@ -126,19 +144,22 @@ export async function createSandboxRunners(opts: {
   let jobRunner: JobRunnerState | undefined =
     platform === 'win32' ? (opts.jobRunner ?? JOB_RUNNER_CHECKING) : undefined;
   let jobRunnerGen = 0;
-  const relocate = async (): Promise<JobRunnerState> => {
-    const gen = ++jobRunnerGen;
-    const state = await locate();
-    // A newer check (sandbox.prepare) wins over an older one that answered later.
-    if (gen === jobRunnerGen) jobRunner = state;
-    return state;
+  const relocate = (): Promise<JobRunnerState> =>
+    track(
+      (async () => {
+        const gen = ++jobRunnerGen;
+        const state = await locate();
+        // A newer check (sandbox.prepare) wins over an older one that answered later; a cancelled one never does.
+        if (gen === jobRunnerGen && !stopping.signal.aborted) jobRunner = state;
+        return state;
+      })(),
+    );
+  const changed = (): void => {
+    if (!stopping.signal.aborted) opts.onChanged?.();
   };
   const jobRunnerChecked: Promise<void> =
     platform === 'win32' && opts.jobRunner === undefined
-      ? relocate().then(
-          () => opts.onChanged?.(),
-          () => undefined,
-        )
+      ? relocate().then(changed, () => undefined)
       : Promise.resolve();
   const maxParallel = opts.maxParallelJobs ?? (() => 1);
   // p9-windows-host-isolation: per-job accounts, unless the owner turned them off (`windowsJobSlots: 0`).
@@ -267,23 +288,26 @@ export async function createSandboxRunners(opts: {
     slotCode !== 'job_slots_unprovisioned' &&
     slotCode !== 'job_slots_invalid'
   ) {
-    // After the job runner check: the slot self-test runs through the job runner.
-    void jobRunnerChecked
-      .then(() => windowsSlots.verify())
-      .then(() => opts.onChanged?.())
-      .catch(() => undefined);
+    // After the job runner check: the slot self-test runs through the job runner (not once the worker stops).
+    void track(
+      jobRunnerChecked
+        .then(async () => (stopping.signal.aborted ? undefined : windowsSlots.verify()))
+        .then(changed),
+    ).catch(() => undefined);
   }
   // p19-linux-host-isolation: the self-check runs in the background (two short probe attempts); host jobs run one at a
   // time until it passed.
+  let stopWatchingBwrap: (() => void) | undefined;
   if (linuxIsolation !== undefined && s.linuxHostIsolation !== 'off') {
-    void linuxIsolation
-      .verify()
-      .then((st) => {
-        opts.onChanged?.();
+    void track(
+      linuxIsolation.verify().then((st) => {
+        changed();
         // p19-auto-bwrap: bubblewrap installed later (helper after an update, or by hand) opens the slots, no restart.
-        if (st.code === 'host_isolation_bwrap_missing') linuxIsolation.watchBwrap(() => opts.onChanged?.());
-      })
-      .catch(() => undefined);
+        if (st.code === 'host_isolation_bwrap_missing' && !stopping.signal.aborted) {
+          stopWatchingBwrap = linuxIsolation.watchBwrap(changed);
+        }
+      }),
+    ).catch(() => undefined);
   }
   return {
     identity,
@@ -299,6 +323,13 @@ export async function createSandboxRunners(opts: {
     windowsSlots,
     linuxIsolation,
     hostRestrictedConcurrency: () => hostConcurrency(host.filesystemConfinement),
+    stop: async () => {
+      stopping.abort();
+      // Checks can start others (the slot self-test follows the job runner's): wait until none is left.
+      while (background.size > 0) await Promise.all([...background]);
+      stopWatchingBwrap?.();
+      stopWatchingBwrap = undefined;
+    },
     runner: (profile) =>
       profile === 'container'
         ? container

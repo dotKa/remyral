@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { Capabilities, type WorkerConfigDocument } from '@remyral/protocol';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +16,7 @@ import {
   jobRunnerDigest,
   locateJobRunner,
   quoteWindowsArg,
+  runFile,
   WINDOWS_JOBRUN_PS1,
   WINDOWS_JOBRUN_SHA256,
   windowsCommandLine,
@@ -345,5 +347,53 @@ describe('Windows job runner (real Windows run: docs/design/p5-sandbox-ops.md §
   it('the script stays ASCII and uses only case-sensitive operators', () => {
     expect(/[^\t\n\r\x20-\x7e]/.test(WINDOWS_JOBRUN_PS1)).toBe(false);
     expect(/\s-(match|notmatch|replace|split|like|notlike)\s/.test(WINDOWS_JOBRUN_PS1)).toBe(false);
+  });
+});
+
+describe('job runner process cancellation', () => {
+  // Windows keeps a running script open: the worker's stop must not resolve while a killed self-test still runs.
+  it('an aborted runFile settles only after the process has exited', async () => {
+    const dir = await tempDir('runfile-abort-');
+    const pidFile = join(dir, 'pid');
+    const ctl = new AbortController();
+    const done = runFile(
+      process.execPath,
+      [
+        '-e',
+        `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
+      ],
+      60_000,
+      undefined,
+      ctl.signal,
+    );
+    let pid = 0;
+    for (let i = 0; i < 200 && pid === 0; i++) {
+      pid = Number((await readFile(pidFile, 'utf8').catch(() => '')) || 0);
+      if (pid === 0) await sleep(25);
+    }
+    expect(pid).toBeGreaterThan(0);
+    ctl.abort();
+    const r = await done;
+    expect(r.code).not.toBe(0);
+    // Gone by the time the promise settled (kill(pid, 0) probes without signalling).
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it('an already aborted signal never starts the self-test', async () => {
+    const ctl = new AbortController();
+    ctl.abort();
+    let calls = 0;
+    const state = await locateJobRunner({
+      configured: undefined,
+      installDir: undefined,
+      dataDir: await tempDir('jr-aborted-'),
+      signal: ctl.signal,
+      run: () => {
+        calls++;
+        return Promise.resolve({ code: 0, stdout: 'remyral-jobrun ok 1', stderr: '' });
+      },
+    });
+    expect(calls).toBe(0);
+    expect(state).toMatchObject({ verified: false, code: 'job_runner_selftest_failed' });
   });
 });

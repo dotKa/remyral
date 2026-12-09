@@ -1166,6 +1166,114 @@ describe('job runner self-test at worker start', () => {
   });
 });
 
+describe('job runner self-test at worker stop', () => {
+  // CI (windows-2025): the daemon stopped while the background `powershell -File remyral-jobrun.ps1 -SelfTest` still
+  // ran; it kept `<dataDir>\sandbox\remyral-jobrun.ps1` open, so removing the data dir failed with EBUSY.
+  it('stop() cancels the running self-test and resolves only after its process has exited', async () => {
+    const root = await tempDir('jr-stop-');
+    const events: string[] = [];
+    let changed = 0;
+    let started: (() => void) | undefined;
+    const running = new Promise<void>((r) => {
+      started = r;
+    });
+    const runners = await createSandboxRunners({
+      settings: SandboxSettings.parse({}),
+      workspaceRoot: root,
+      dataDir: join(root, 'data'),
+      installDir: join(root, 'install'),
+      platform: 'win32',
+      identity,
+      maxParallelJobs: () => 2,
+      slotStateDir: 'C:\\cfg\\job-slots',
+      onChanged: () => {
+        changed++;
+      },
+      // A self-test that never answers on its own: only the abort ends it, and its "process" exits a little later.
+      runFile: (_file, args, _timeout, _env, signal) => {
+        if (!args.includes('-SelfTest')) return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+        events.push(signal === undefined ? 'self-test without signal' : 'self-test');
+        started?.();
+        return new Promise((resolve) => {
+          signal?.addEventListener('abort', () => {
+            events.push('aborted');
+            setTimeout(() => {
+              events.push('exited');
+              resolve({ code: 1, stdout: '', stderr: 'killed' });
+            }, 20);
+          });
+        });
+      },
+      slotDeps: {
+        readState: () => Promise.resolve(JSON.stringify(stateDoc(2))),
+        readRecord: () => Promise.resolve(null),
+        writeRecord: () => Promise.resolve(),
+        tokenPrivileges: () => Promise.resolve({ checked: true, missing: [] }),
+        selfTest: () => {
+          events.push('slots');
+          return Promise.resolve(passed(2));
+        },
+      },
+    });
+    await running;
+    expect(runners.jobRunner()).toMatchObject({ code: 'job_runner_checking' });
+
+    await runners.stop();
+    events.push('stopped');
+    expect(events).toEqual(['self-test', 'aborted', 'exited', 'stopped']);
+    // A cancelled check is no answer: no readiness change, no slot self-test, the state stays "checking".
+    expect(runners.jobRunner()).toMatchObject({ code: 'job_runner_checking' });
+    expect(changed).toBe(0);
+    await runners.stop();
+  });
+
+  it('stop() waits for the slot self-test that follows an answered job runner check', async () => {
+    const root = await tempDir('jr-stop-slots-');
+    const events: string[] = [];
+    let finishSlots: (() => void) | undefined;
+    const runners = await createSandboxRunners({
+      settings: SandboxSettings.parse({}),
+      workspaceRoot: root,
+      dataDir: join(root, 'data'),
+      installDir: join(root, 'install'),
+      platform: 'win32',
+      identity,
+      maxParallelJobs: () => 2,
+      slotStateDir: 'C:\\cfg\\job-slots',
+      runFile: (_file, args) =>
+        Promise.resolve(
+          args.includes('-SelfTest')
+            ? { code: 0, stdout: 'remyral-jobrun ok 2\r\n', stderr: '' }
+            : { code: 0, stdout: '', stderr: '' },
+        ),
+      slotDeps: {
+        readState: () => Promise.resolve(JSON.stringify(stateDoc(2))),
+        readRecord: () => Promise.resolve(null),
+        writeRecord: () => Promise.resolve(),
+        tokenPrivileges: () => Promise.resolve({ checked: true, missing: [] }),
+        selfTest: () => {
+          events.push('slots');
+          return new Promise((resolve) => {
+            finishSlots = () => {
+              events.push('slots done');
+              resolve(passed(2));
+            };
+          });
+        },
+      },
+    });
+    await vi.waitFor(() => {
+      expect(events).toEqual(['slots']);
+    });
+    const stopped = runners.stop().then(() => events.push('stopped'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(events).toEqual(['slots']);
+    finishSlots?.();
+    await stopped;
+    expect(events).toEqual(['slots', 'slots done', 'stopped']);
+  });
+});
+
 describe('cross-access self-test environment', () => {
   it('gives each probe a TEMP inside its own slot folder (PowerShell 5.1 falls back to ConstrainedLanguage otherwise)', async () => {
     const root = await tempDir('slots-env-');

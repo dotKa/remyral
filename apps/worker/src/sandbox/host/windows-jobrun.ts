@@ -152,11 +152,13 @@ export type RunFile = (
   args: readonly string[],
   timeoutMs: number,
   env?: NodeJS.ProcessEnv,
+  /** Aborting kills the process; the promise settles once it has exited (its files are no longer open). */
+  signal?: AbortSignal,
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
-export const runFile: RunFile = (file, args, timeoutMs, env) =>
+export const runFile: RunFile = (file, args, timeoutMs, env, signal) =>
   new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       file,
       [...args],
       {
@@ -164,10 +166,20 @@ export const runFile: RunFile = (file, args, timeoutMs, env) =>
         timeout: timeoutMs,
         maxBuffer: 1024 * 1024,
         ...(env === undefined ? {} : { env }),
+        ...(signal === undefined ? {} : { signal }),
       },
       (err, stdout, stderr) => {
         const code = err === null ? 0 : typeof err.code === 'number' ? err.code : 1;
-        resolve({ code, stdout, stderr });
+        const result = { code, stdout, stderr };
+        // An abort reports at once, while the killed process may still be running (and, on Windows, still hold
+        // the script it was started with open): settle only once it has exited.
+        if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+          resolve(result);
+        } else {
+          child.once('exit', () => {
+            resolve(result);
+          });
+        }
       },
     );
   });
@@ -199,12 +211,20 @@ export async function selfTestJobRunner(
   script: string,
   run: RunFile = runFile,
   env: NodeJS.ProcessEnv = process.env,
+  signal?: AbortSignal,
 ): Promise<{ ok: boolean; detail: string }> {
+  // A function: the second check runs after the await, when the signal may have been aborted meanwhile.
+  const cancelled = (): boolean => signal?.aborted === true;
+  const CANCELLED = { ok: false, detail: 'the job runner self-test was cancelled' };
+  if (cancelled()) return CANCELLED;
   const r = await run(
     powershellExe(env),
     ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-SelfTest'],
     60_000,
+    undefined,
+    signal,
   );
+  if (cancelled()) return CANCELLED;
   const ok = r.code === 0 && /^remyral-jobrun ok \d+\s*$/.test(r.stdout);
   const detail = (ok ? r.stdout : `exit ${String(r.code)}: ${r.stderr || r.stdout}`).trim().slice(0, 280);
   return { ok, detail };
@@ -217,6 +237,8 @@ export async function locateJobRunner(opts: {
   readonly dataDir: string;
   readonly run?: RunFile;
   readonly env?: NodeJS.ProcessEnv;
+  /** Cancels the self-test (worker stop): its process is killed and has exited before this resolves. */
+  readonly signal?: AbortSignal;
 }): Promise<JobRunnerState> {
   let script: string | undefined;
   let source: JobRunnerSource | undefined;
@@ -258,7 +280,7 @@ export async function locateJobRunner(opts: {
       ),
     };
   }
-  const test = await selfTestJobRunner(script, opts.run, opts.env);
+  const test = await selfTestJobRunner(script, opts.run, opts.env, opts.signal);
   return test.ok
     ? { script, source, verified: true, detail: `${source}: ${test.detail}` }
     : { script, source, verified: false, code: 'job_runner_selftest_failed', detail: test.detail };
