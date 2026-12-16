@@ -4,7 +4,13 @@
 import { createFormatter, messagesFor } from '@remyral/i18n';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { choiceWords } from '../src/diyalog/compose/labels';
-import { matchCommands, slashCommands } from '../src/diyalog/compose/slash';
+import {
+  expandSlash,
+  leadingCommand,
+  matchCommands,
+  slashCommands,
+  slashName,
+} from '../src/diyalog/compose/slash';
 import {
   decisionText,
   draftKindText,
@@ -59,14 +65,52 @@ describe('draft summaries in English', () => {
 });
 
 describe('chat composer words in English', () => {
-  it('slash commands keep their syntax and describe themselves in the user language', () => {
-    const en = slashCommands(EN);
-    const tr = slashCommands(TR);
-    expect(en.map((c) => c.name)).toEqual(tr.map((c) => c.name));
+  it('slash commands are named and described in the user language and accept every language’s names', () => {
+    const en = slashCommands('en');
+    const tr = slashCommands('tr');
+    expect(en.map((c) => c.name)).toEqual([
+      '/job',
+      '/deploy',
+      '/approvals',
+      '/limits',
+      '/machine',
+      '/cancel',
+      '/rerun',
+    ]);
+    expect(tr.map((c) => c.name)).toEqual([
+      '/iş',
+      '/yayınla',
+      '/onaylar',
+      '/limitler',
+      '/makine',
+      '/iptal',
+      '/yeniden',
+    ]);
+    expect(en.map((c) => c.key)).toEqual(tr.map((c) => c.key));
     expect(en[0]?.hint).not.toBe(tr[0]?.hint);
-    for (const c of en) expect(c.hint).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
-    expect(matchCommands('/iş', en)[0]?.name).toBe('/iş');
-    expect(en.find((c) => c.name === '/makine')?.intent('')).toContain('describe_worker');
+    for (const c of en) expect(`${c.name} ${c.hint}`).not.toMatch(/[çğıöşüÇĞİÖŞÜ]/);
+    expect(en.find((c) => c.name === '/machine')?.intent('')).toContain('describe_worker');
+    // The Turkish names (and their ASCII forms) keep working in English, the English names in Turkish.
+    expect(matchCommands('/iş', en).map((c) => c.name)).toEqual(['/job']);
+    expect(matchCommands('/yayinla', en).map((c) => c.name)).toEqual(['/deploy']);
+    expect(matchCommands('/dep', tr).map((c) => c.name)).toEqual(['/yayınla']);
+    expect(leadingCommand('/İPTAL #12', en)?.command.name).toBe('/cancel');
+    expect(leadingCommand('/Rerun #12', tr)?.command.name).toBe('/yeniden');
+    expect(slashName('job', 'en')).toBe('/job');
+    expect(slashName('job', 'tr')).toBe('/iş');
+  });
+
+  it('a command is sent with the name and intent of the user language, whichever language it was typed in', () => {
+    const typedTr = expandSlash('/iş compress the log archive', null, 'en');
+    expect(typedTr.ok && typedTr.text).toMatch(/^\/job compress the log archive\n\nRequest: .*draft_job/);
+    expect(expandSlash('/job', null, 'en')).toEqual({
+      ok: false,
+      message: 'For /job, write what should be done.',
+    });
+    const typedEn = expandSlash('/deploy the site');
+    expect(typedEn.ok && typedEn.text).toMatch(/^\/yayınla the site\n\nİstek: .*draft_deploy/);
+    const limits = expandSlash('/limits', null, 'en');
+    expect(limits.ok && limits.text).toMatch(/^\/limits\n\nRequest: .*runtime_limits/);
   });
 
   it('priority classes and approval modes read in English', () => {

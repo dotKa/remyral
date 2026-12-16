@@ -48,7 +48,8 @@ import { MentionText } from './MentionBadge';
 import { composerOrigin, landSend, type PendingSend, pendingKey } from './sendMotion';
 import { ReadOnlyContext, type TurnControls, TurnControlsContext } from './turnControls';
 import type { Messages } from '@remyral/i18n';
-import { useFormat, useT } from '../../i18n/I18nProvider';
+import { useFormat, useLocale, useT } from '../../i18n/I18nProvider';
+import { slashName } from '../compose/slash';
 
 /**
  * p12-diyalog Faz 3 (docs/design/p12-diyalog.md §11): the Sohbet screen in the Diyalog language — `/chat` (the most
@@ -56,7 +57,7 @@ import { useFormat, useT } from '../../i18n/I18nProvider';
  * person's and the assistant's messages (copy, star, files, mentions, Outputs / watch links), the assistant's drafts as
  * cards (a job draft is the editable card, every other kind a Diyalog draft card), the answer as it is written, and
  * the Faz 3 composer (slash commands, quick chips, @mentions, templates, files, Stop). `#yeni-is` ("Yeni iş") starts a
- * request with `/iş `.
+ * request with the job command (`/iş `, `/job ` in English).
  *
  * p12-diyalog-parity (§13): `embedded` — the Sohbet screen (SohbetScreen) puts the conversation list, the header
  * (title, rename, menu, assistant line, details toggle, top-bar tools), knowledge and watches and the details panel
@@ -192,6 +193,7 @@ export function DiyalogChat(props: {
 }): ReactNode {
   const sayError = useErrorText();
   const all = useT();
+  const { locale } = useLocale();
   const fmt = useFormat();
   const t = all.chat.thread;
   const chat = useOpsChat(props.threadId, { fresh: props.fresh === true });
@@ -393,12 +395,13 @@ export function DiyalogChat(props: {
     [locationKey, navState],
   );
 
-  // "Yeni iş": the composer starts a request with `/iş `.
+  // "Yeni iş": the composer starts a request with the job command in the console's language (`/iş `, `/job `).
   const [seed, setSeed] = useState<ComposerSeed | null>(null);
+  const jobCommand = slashName('job', locale);
   useEffect(() => {
     if (hash !== `#${NEW_JOB_HASH}`) return;
-    setSeed((s) => ({ text: '/iş ', n: (s?.n ?? 0) + 1 })); // i18n-ignore: slash command token
-  }, [hash, locationKey]);
+    setSeed((s) => ({ text: `${jobCommand} `, n: (s?.n ?? 0) + 1 }));
+  }, [hash, locationKey, jobCommand]);
 
   // p12-diyalog-w4: mentions the master left out of the last message (cleared on the next send).
   const [dropped, setDropped] = useState<readonly DroppedMention[]>([]);

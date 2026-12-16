@@ -101,6 +101,23 @@ describe('Sohbet in English', { timeout: 30_000 }, () => {
     expect(await within(nav).findByRole('button', { name: 'Plain chat için eylemler' })).toBeTruthy();
   });
 
+  it('the composer’s command chips use the commands of the user language', async () => {
+    const user = userEvent.setup();
+    open('en');
+    const chip = await screen.findByRole('button', { name: /^\/job ?New job$/ });
+    expect(screen.getByRole('button', { name: /^\/deploy ?Deploy$/ })).toBeTruthy();
+    for (const tr of ['/iş', '/yayınla', '/onaylar', '/yeniden']) expect(screen.queryByText(tr)).toBeNull();
+    await user.click(chip);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' }).value).toBe('/job ');
+  });
+
+  it('keeps the Turkish command chips for Turkish users', async () => {
+    open('tr');
+    expect(await screen.findByRole('button', { name: /^\/iş ?Yeni iş$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^\/yayınla ?Yayınla$/ })).toBeTruthy();
+    expect(screen.queryByText('/job')).toBeNull();
+  });
+
   it('the empty state suggests in the user language', () => {
     const en = suggestions(messagesFor('en'));
     expect(en).toContain('Which machines are idle?');

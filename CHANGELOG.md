@@ -82,6 +82,11 @@ Release tooling reads the notes of a release from its section here (falling back
 - Runtime capability verification ("Doğrula"): a cancel that reached the worker just after every check had been
   decided was answered as accepted, yet the verification still reported "succeeded". Once a cancel is accepted the
   verification now ends "cancelled"; its complete evidence is still delivered and stored.
+- Console (English): the chat composer's command chips and `/` list showed the Turkish commands and hints
+  (`/iş New job`, `/yayınla Deploy`), and a command was sent with a Turkish intent line. The English console now uses
+  English commands (`/job`, `/deploy`, `/approvals`, `/limits`, `/machine`, `/cancel`, `/rerun`) with English hints
+  and intent lines; the Turkish console keeps `/iş`, `/yayınla`, … Both languages' commands (and the ASCII forms
+  such as `/is`) are accepted in either language, so typed habits and saved texts keep working.
 
 ## [0.9.0] - 2026-11-26
 

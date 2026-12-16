@@ -1,4 +1,4 @@
-import { type Messages, messagesFor } from '@remyral/i18n';
+import { type Locale, LOCALES, type Messages, messagesFor } from '@remyral/i18n';
 
 /**
  * p12-diyalog Faz 3: the composer's slash commands (docs/design/p12-diyalog.md §11.3). A command is a short way to
@@ -7,55 +7,6 @@ import { type Messages, messagesFor } from '@remyral/i18n';
  * draft_job_action, draft_from_template …). The assistant reads it like any message — no new tool, no prompt change —
  * and anything that would change something still arrives as a card to confirm. Pure (unit tested).
  */
-
-export interface SlashCommand {
-  /** Shown and typed form ("/iş"). */
-  readonly name: string;
-  /** ASCII alias typed on keyboards without Turkish letters ("/is"). */
-  readonly alias: string;
-  /** One line in the list. */
-  readonly hint: string;
-  /** What the person still has to write after the command (empty: nothing). */
-  readonly needs: string;
-  /** The intent line appended to the person's words. */
-  readonly intent: (arg: string) => string;
-}
-
-type SlashKey = Exclude<keyof Messages['chatCompose']['slash'], 'missing' | 'template'>;
-
-/**
- * The commands as typed. The names are command syntax and stay the same in every language (the words that
- * describe them come from the `chatCompose.slash` catalog).
- */
-const COMMANDS: readonly { readonly key: SlashKey; readonly name: string; readonly alias: string }[] = [
-  { key: 'job', name: '/iş', alias: '/is' }, // i18n-ignore: command syntax
-  { key: 'publish', name: '/yayınla', alias: '/yayinla' }, // i18n-ignore: command syntax
-  { key: 'approvals', name: '/onaylar', alias: '/onaylar' },
-  { key: 'limits', name: '/limitler', alias: '/limitler' },
-  { key: 'machine', name: '/makine', alias: '/makine' },
-  { key: 'cancel', name: '/iptal', alias: '/iptal' },
-  { key: 'rerun', name: '/yeniden', alias: '/yeniden' },
-];
-
-const TR = messagesFor('tr');
-
-/** The slash commands with their words in `t`'s language. */
-export function slashCommands(t: Messages): SlashCommand[] {
-  return COMMANDS.map((c) => {
-    const w = t.chatCompose.slash[c.key];
-    return {
-      name: c.name,
-      alias: c.alias,
-      hint: w.hint,
-      needs: 'needs' in w ? w.needs : '',
-      // The machine command names its tool through a parameter (the identifier is not copy).
-      intent: () => (typeof w.intent === 'string' ? w.intent : w.intent({ tool: 'describe_worker' })),
-    };
-  });
-}
-
-/** The commands in Turkish (the default of the helpers below). */
-export const SLASH_COMMANDS: readonly SlashCommand[] = slashCommands(TR);
 
 const FOLD: Readonly<Record<string, string>> = { ı: 'i', ş: 's', ğ: 'g', ç: 'c', ö: 'o', ü: 'u' };
 
@@ -68,17 +19,77 @@ export function fold(s: string): string {
     .replace(/[̀-ͯ]/g, '');
 }
 
-/** The commands matching what is typed so far ("/" → all, "/ye" → /yeniden, "/yayinla"…). */
+export interface SlashCommand {
+  /** Which command it is (stable across languages; `plan` is p18-plan-mode's `/plan`). */
+  readonly key: SlashKey | 'plan';
+  /** Shown and typed form in the console's language ("/iş", "/job"). */
+  readonly name: string;
+  /**
+   * Every typed form that runs it, folded (see `fold`): its name in each console language, so "/is", "/iş" and "/job"
+   * all work whatever language the console shows (habits and saved texts survive a language switch).
+   */
+  readonly aliases: readonly string[];
+  /** One line in the list. */
+  readonly hint: string;
+  /** What the person still has to write after the command (empty: nothing). */
+  readonly needs: string;
+  /** The intent line appended to the person's words. */
+  readonly intent: (arg: string) => string;
+}
+
+export type SlashKey = Exclude<keyof Messages['chatCompose']['slash'], 'missing' | 'template'>;
+
+/**
+ * The commands as typed, in each console language. They are command syntax, so they live here and not in the lazy
+ * catalogs: every language's names must be known in every language to accept them (the words that describe the
+ * commands come from the `chatCompose.slash` catalog).
+ */
+const COMMANDS: readonly { readonly key: SlashKey; readonly names: Readonly<Record<Locale, string>> }[] = [
+  { key: 'job', names: { tr: '/iş', en: '/job' } }, // i18n-ignore: command syntax
+  { key: 'publish', names: { tr: '/yayınla', en: '/deploy' } }, // i18n-ignore: command syntax
+  { key: 'approvals', names: { tr: '/onaylar', en: '/approvals' } }, // i18n-ignore: command syntax
+  { key: 'limits', names: { tr: '/limitler', en: '/limits' } }, // i18n-ignore: command syntax
+  { key: 'machine', names: { tr: '/makine', en: '/machine' } }, // i18n-ignore: command syntax
+  { key: 'cancel', names: { tr: '/iptal', en: '/cancel' } }, // i18n-ignore: command syntax
+  { key: 'rerun', names: { tr: '/yeniden', en: '/rerun' } }, // i18n-ignore: command syntax
+];
+
+/** The name of command `key` in `locale` ("/iş", "/job"). */
+export function slashName(key: SlashKey, locale: Locale): string {
+  return COMMANDS.find((c) => c.key === key)?.names[locale] ?? '';
+}
+
+/** The slash commands with their names and words in `locale`; the other languages' names are accepted too. */
+export function slashCommands(locale: Locale): SlashCommand[] {
+  const t = messagesFor(locale);
+  return COMMANDS.map((c) => {
+    const w = t.chatCompose.slash[c.key];
+    return {
+      key: c.key,
+      name: c.names[locale],
+      aliases: [...new Set(LOCALES.map((l) => fold(c.names[l])))],
+      hint: w.hint,
+      needs: 'needs' in w ? w.needs : '',
+      // The machine command names its tool through a parameter (the identifier is not copy).
+      intent: () => (typeof w.intent === 'string' ? w.intent : w.intent({ tool: 'describe_worker' })),
+    };
+  });
+}
+
+/** The commands in Turkish (the default of the helpers below). */
+export const SLASH_COMMANDS: readonly SlashCommand[] = slashCommands('tr');
+
+/** The commands matching what is typed so far ("/" → all, "/ye" → /yeniden, "/yayinla", "/dep" → /yayınla…). */
 export function matchCommands(
   typed: string,
   commands: readonly SlashCommand[] = SLASH_COMMANDS,
 ): SlashCommand[] {
   const t = fold(typed);
   if (!t.startsWith('/')) return [];
-  return commands.filter((c) => fold(c.name).startsWith(t) || c.alias.startsWith(t));
+  return commands.filter((c) => c.aliases.some((a) => a.startsWith(t)));
 }
 
-/** The command the field starts with (`/iş …`), or null. */
+/** The command the field starts with (`/iş …`, `/job …` in any console language), or null. */
 export function leadingCommand(
   text: string,
   commands: readonly SlashCommand[] = SLASH_COMMANDS,
@@ -86,7 +97,7 @@ export function leadingCommand(
   const m = /^(\/\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
   if (m === null) return null;
   const head = fold(m[1] ?? '');
-  const command = commands.find((c) => fold(c.name) === head || c.alias === head);
+  const command = commands.find((c) => c.aliases.includes(head));
   return command === undefined ? null : { command, arg: (m[2] ?? '').trim() };
 }
 
@@ -100,17 +111,18 @@ export type Expanded =
   { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string };
 
 /**
- * What is sent for the field's text: a leading command becomes "<command> <words>" + its intent line; a template
+ * What is sent for the field's text: a leading command (in any language) becomes "<command> <words>" + its intent
+ * line, both in `locale`'s language; a template
  * chosen in the picker adds the template intent. Text without a command is sent as it is.
  */
 export function expandSlash(
   text: string,
   template?: { id: string; title: string } | null,
-  msgs: Messages = TR,
+  locale: Locale = 'tr',
 ): Expanded {
-  const w = msgs.chatCompose.slash;
+  const w = messagesFor(locale).chatCompose.slash;
   const t = text.trim();
-  const lead = leadingCommand(t, msgs === TR ? SLASH_COMMANDS : slashCommands(msgs));
+  const lead = leadingCommand(t, locale === 'tr' ? SLASH_COMMANDS : slashCommands(locale));
   const lines: string[] = [];
   if (lead === null) {
     lines.push(t);
@@ -137,5 +149,5 @@ export function planCommand(text: string): { readonly arg: string } | null {
 
 /** The `/plan` entry of the command list (its words in the console's language). */
 export function planSlashCommand(hint: string): SlashCommand {
-  return { name: '/plan', alias: '/planla', hint, needs: '', intent: () => '' }; // i18n-ignore: command syntax
+  return { key: 'plan', name: '/plan', aliases: ['/plan', '/planla'], hint, needs: '', intent: () => '' }; // i18n-ignore: command syntax
 }
