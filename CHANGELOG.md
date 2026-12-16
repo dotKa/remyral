@@ -24,6 +24,9 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Security
 
+- Web console build tooling: vite 8.3.7 instead of 8.3.4 (GHSA-p4f5-76q4-ffq7, critical: a network-exposed vite
+  development server allowed remote code execution). Only `vite` dev/preview servers were affected; the console
+  that the control plane serves is a static build and never ran vite. (#26)
 - The Pi runtime pin moved from 1.4.0 to 1.6.0, which removes the undici and minimatch advisories of the Pi runtime,
   and the Claude Code runtime's lockfile takes the patched hono and @hono/node-server (its SDK and CLI pins are
   unchanged). Machines keep the Pi they have until the owner installs the new pin; the previous pin stays installable.
