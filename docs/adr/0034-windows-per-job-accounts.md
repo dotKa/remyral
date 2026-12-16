@@ -52,7 +52,8 @@ host jobs on the Windows machine to run in parallel.
   worker account are a follow-up (`p9-windows-worker-token-privileges`).
 - Residual: shared loopback ports and egress proxies, process list, default-DACL named pipes, world-writable machine
   locations, shared `local-login` state (as on macOS).
-- Linux/Pi host profiles stay one at a time (`p9-linux-host-isolation`).
+- Linux/Pi host profiles stay one at a time (`p9-linux-host-isolation`). Superseded by ADR-0067: Linux
+  `host-restricted` attempts now run in parallel in per-attempt bubblewrap views once the machine's self-check passes.
 
 ## Verification
 Unit tests with a fake Windows runner (`apps/worker/test/sandbox-windows-slots.test.ts`, `sandbox-prepare.test.ts`);
