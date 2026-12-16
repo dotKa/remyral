@@ -60,6 +60,12 @@ Release tooling reads the notes of a release from its section here (falling back
 - Worker (Windows): the worker connects without waiting for the PowerShell job runner self-test, which took 5 to 19 s
   on a cold PowerShell, so a machine booting no longer stays offline that long. Host jobs are declined until the
   self-test answers, then CAPABILITIES are re-sent. (#15)
+- Worker: stopping the worker no longer leaves background work running that writes into the data directory after the
+  worker counts as stopped. The runtime rebuild after a new panel configuration (or a vault credential change), the
+  runtime account folder sync, the first runtime probes, the package cache and kept-workspace sweeps, and a tool
+  detection, disk clean-up, login check or usage probe already under way now finish before the worker stops (bounded
+  at 15 s); nothing new starts once it stops, the delayed first usage probe is cancelled, and a line logged after the
+  stop no longer re-creates `logs/worker.log`. (#25)
 - Worker (Windows): stopping the worker while its startup job runner self-test was still running left that PowerShell
   process behind, holding `remyral-jobrun.ps1` in the data directory open. The worker's stop now cancels the
   self-test and waits until its process has exited (and for a per-job account self-test already under way).

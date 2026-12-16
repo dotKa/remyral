@@ -64,9 +64,11 @@ export class LoginHealthMonitor {
     this.#timer.unref();
   }
 
-  stop(): void {
+  /** Cancels the ticker and waits for a check already running. */
+  async stop(): Promise<void> {
     if (this.#timer !== null) clearInterval(this.#timer);
     this.#timer = null;
+    await this.#running?.catch(() => undefined);
   }
 
   /** One ticker step (exposed for tests). Never throws; never overlaps itself. */

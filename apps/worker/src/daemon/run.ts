@@ -13,6 +13,7 @@ import { WorkerStore } from '../store/store.js';
 import type { HostFacts } from '@remyral/protocol';
 import type { TransportPort } from '../transport/port.js';
 import { WsTransport } from '../transport/ws.js';
+import { BackgroundWork } from './background.js';
 import { ChildRegistry } from './children.js';
 import { jobRunnerFromConfig } from '../jobs/from-config.js';
 import { WorkerDaemon, type DaemonStopInfo } from './daemon.js';
@@ -132,6 +133,9 @@ import {
   tempSource,
   workspacesSource,
 } from '../disk/index.js';
+
+/** How long shutdown waits for background work (a runtime probe, an account login check) before it goes on. */
+const BACKGROUND_DRAIN_MS = 15_000;
 
 export interface RunWorkerDeps {
   ops: FileOps;
@@ -490,7 +494,10 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
   // p15-model-picker: the runtimes' model lists (CAPABILITIES runtimeModels); none with the dev fake runtime.
   let runtimeModels: RuntimeModelLister | null = null;
   // Job runner: runtime registry (real adapters), sandbox runners, policy gate (read per job).
+  // Work started without awaiting it (much of it writes into the data dir): shutdown waits for it.
+  const background = new BackgroundWork();
   const wiring = await jobRunnerFromConfig(config, {
+    background,
     onRuntimeLogin: (runtime, state, cause, account) => {
       onRuntimeLogin?.(runtime, state, cause, account);
     },
@@ -560,12 +567,13 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
     // p14-login-status-consistency: CAPABILITIES again once the adapters of a new configuration are in place.
     // p15-model-picker: a new configuration may install / remove a runtime — list its models again.
     onRuntimesReconfigured: () => {
-      if (runtimeModels === null) daemonRef?.refreshCapabilities();
+      const lister = runtimeModels;
+      if (lister === null) daemonRef?.refreshCapabilities();
       else
-        void runtimeModels
-          .detect()
-          .catch(() => null)
-          .then(() => daemonRef?.refreshCapabilities());
+        background.run(async () => {
+          await lister.detect().catch(() => null);
+          daemonRef?.refreshCapabilities();
+        });
     },
     // p8-preview-tunnels (ADR-0032): the worker-managed cloudflared, else one found on the machine (cached inventory).
     ...(deps.previews === false
@@ -598,9 +606,12 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
   }
   // Probe the adapters in the background (version, auth readiness, capability matrix): starting the daemon
   // must not wait for runtime CLIs; CAPABILITIES and every job admission refresh stale probes themselves.
-  void wiring.registry.refreshAll(true).catch((err: unknown) => {
-    logger.warn('initial runtime probe failed', { err });
-  });
+  background.run(
+    () => wiring.registry.refreshAll(true),
+    (err: unknown) => {
+      logger.warn('initial runtime probe failed', { err });
+    },
+  );
 
   const updates = createUpdateAgent(config, deps.ops, logger, { ...deps.updates, redactor });
   // p17-disk-selfclean: the worker cleans what it owns when the disk runs low (and lightly once a day).
@@ -770,7 +781,7 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
     await checkAccountLogins(accounts);
   };
   onAccountsChanged = (accounts) => {
-    void syncAccounts(accounts);
+    background.run(() => syncAccounts(accounts));
   };
   // p5-ops-chat (ADR-0018): the assistant host — sessions of the runtime the panel selected for chat, with
   // this worker's own runtime auth (local login or a vault credential), tools relayed to the master.
@@ -1513,17 +1524,20 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
   });
   await daemon.start();
   // p15-workspace-retention: kept directories past their expiry (+ grace) are removed even while the master is away.
+  let keptSweep: NodeJS.Timeout | null = null;
   if (wiring.workfiles !== null) {
     const wf = wiring.workfiles;
-    void wf.sweep().catch(() => undefined);
-    setInterval(() => {
-      void wf.sweep().catch((err: unknown) => {
-        logger.warn('kept workspace sweep failed', { err });
-      });
-    }, 60 * 60_000).unref();
+    const sweepFailed = (err: unknown): void => {
+      logger.warn('kept workspace sweep failed', { err });
+    };
+    background.run(() => wf.sweep(), sweepFailed);
+    keptSweep = setInterval(() => {
+      background.run(() => wf.sweep(), sweepFailed);
+    }, 60 * 60_000);
+    keptSweep.unref();
   }
   // p13-runtime-accounts: folders of the accounts in effect, and their login states for CAPABILITIES.
-  void syncAccounts(wiring.accounts());
+  background.run(() => syncAccounts(wiring.accounts()));
   // p10-claude-login-health: flagged logins are re-checked in the background and right after a wake / resume.
   const loginHealth = new LoginHealthMonitor({
     login,
@@ -1540,9 +1554,12 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
   // p17-disk-selfclean: free-space checks (low-disk runs) and the daily light run.
   hygiene.start();
   // p6-warm-caches: first size scan (and an eviction if the limit shrank while the worker was stopped).
-  void wiring.packageCaches.sweep().catch((err: unknown) => {
-    logger.warn('package cache sweep failed', { err });
-  });
+  background.run(
+    () => wiring.packageCaches.sweep(),
+    (err: unknown) => {
+      logger.warn('package cache sweep failed', { err });
+    },
+  );
   deps.onStarted?.(daemon, config);
   // Keep the process alive until stopped even while the transport waits between reconnects.
   const keepAlive = setInterval(() => undefined, 60_000);
@@ -1550,15 +1567,23 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
     return await daemon.done;
   } finally {
     clearInterval(keepAlive);
+    if (keptSweep !== null) clearInterval(keptSweep);
+    // Nothing new starts in the background from here on (a late configuration or account change is dropped).
+    background.close();
     // A sandbox readiness check still running (the Windows job runner self-test, which keeps its script in the data
     // dir open) is cancelled, and its process has exited before the worker counts as stopped.
     await wiring.sandbox?.runners.stop();
-    wiring.packageCaches.stop();
-    hygiene.stop();
-    loginHealth.stop();
-    wiring.runtimeUsage.stop();
+    // Each stop cancels its timers and waits for a round already running (they write into the data dir).
+    await wiring.packageCaches.stop();
+    await hygiene.stop();
+    await loginHealth.stop();
+    await wiring.runtimeUsage.stop();
     await login.stopAll();
-    tools.inventory.stop();
+    await tools.inventory.stop();
+    // Work started without awaiting it (registry rebuild, account folders, first probes, sweeps) ends before the
+    // worker counts as stopped: nothing writes into the data dir after runWorker returned.
+    const unfinished = await background.drain(BACKGROUND_DRAIN_MS);
+    if (unfinished > 0) logger.warn('background work still running at shutdown', { unfinished });
     await assistant.stop();
     fileLog.close();
   }

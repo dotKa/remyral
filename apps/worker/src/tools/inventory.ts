@@ -142,10 +142,14 @@ export class ToolInventory {
     return cur === null ? null : { ...cur, recipes: await this.#d.installer.report() };
   }
 
-  /** Cancels a scheduled background detection (daemon shutdown). */
-  stop(): void {
+  /**
+   * Cancels a scheduled background detection and waits for one already running (it writes
+   * `<dataDir>/tools/inventory.json`) (daemon shutdown).
+   */
+  async stop(): Promise<void> {
     if (this.#scheduled !== null) clearTimeout(this.#scheduled);
     this.#scheduled = null;
+    await this.#running?.catch(() => undefined);
   }
 
   /** CAPABILITIES.tools: found tools and their aliases (`browser`, `container`), with versions. */

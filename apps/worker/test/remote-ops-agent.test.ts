@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { appendFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { appendFile, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createLogger, Redactor } from '@remyral/observability';
 import {
@@ -332,6 +333,20 @@ describe('remote-ops agent: logs', () => {
     expect(Buffer.byteLength(r.lines.join('\n'))).toBeLessThanOrEqual(8 * 1024);
     expect(r.truncated).toBe(true);
     expect(r.lines.at(-1)).toContain('"n":2999');
+  });
+
+  it('a line logged after close goes to the next sink only and never re-creates the log dir', async () => {
+    const dir = await tempDir();
+    const log = new FileLog(dir);
+    const next: string[] = [];
+    const sink = log.tee((line) => next.push(line));
+    sink('{"msg":"before"}');
+    expect(existsSync(log.path)).toBe(true);
+    log.close();
+    await rm(log.dir, { recursive: true });
+    sink('{"msg":"after the worker stopped"}');
+    expect(next).toHaveLength(2);
+    expect(existsSync(log.dir)).toBe(false);
   });
 
   it('p6-worker-boot-diagnostics: source boot / updater read their fixed files, redacted; missing → logs_unavailable', async () => {

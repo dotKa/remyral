@@ -31,6 +31,9 @@ import { nodeOps, tempDir } from './helpers.js';
  */
 
 const WORKER = 'w-chat';
+// The daemon's enrol + session steps write and fsync its state: on a busy Windows runner the first HEARTBEAT took
+// longer than vi.waitFor's 1 s default (the vitest expect.poll setting does not apply to it).
+const WAIT = { timeout: 15_000 };
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const raw = publicKey.export({ format: 'jwk' }).x as string;
 const lease: LeaseKey = { kid: leaseKeyId(raw), publicKey: raw };
@@ -322,7 +325,7 @@ function fromMaster(type: string, payload: unknown): MasterToWorker {
   });
 }
 
-describe('daemon routing of attachment slices', () => {
+describe('daemon routing of attachment slices', { timeout: 60_000 }, () => {
   it('sends ASSISTANT_ATTACHMENT_REQUEST as a control message and routes ASSISTANT_ATTACHMENT_DATA back', async () => {
     const { store } = await WorkerStore.open(nodeOps(), await tempDir());
     const transport = new MemoryTransport();
@@ -374,11 +377,11 @@ describe('daemon routing of attachment slices', () => {
     const turnId = randomUUID();
     await vi.waitFor(() => {
       expect(transport.sent.some((m) => m.type === 'HEARTBEAT')).toBe(true);
-    });
+    }, WAIT);
     const fetched = fetcher.fetch(turnId, r, new AbortController().signal);
     await vi.waitFor(() => {
       expect(transport.sent.some((m) => m.type === 'ASSISTANT_ATTACHMENT_REQUEST')).toBe(true);
-    });
+    }, WAIT);
     const req = transport.sent.find(
       (m): m is Extract<WorkerToMaster, { type: 'ASSISTANT_ATTACHMENT_REQUEST' }> =>
         m.type === 'ASSISTANT_ATTACHMENT_REQUEST',

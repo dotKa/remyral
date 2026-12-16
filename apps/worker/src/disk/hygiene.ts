@@ -129,10 +129,12 @@ export class DiskHygiene {
     this.#timers.push(firstCheck, firstDaily);
   }
 
-  stop(): void {
+  /** Cancels the timers and waits for a run already in progress (it writes its state into the data dir). */
+  async stop(): Promise<void> {
     this.#stopped = true;
     for (const t of this.#timers) clearTimeout(t);
     this.#timers = [];
+    await this.#running?.catch(() => undefined);
   }
 
   async #daily(): Promise<void> {

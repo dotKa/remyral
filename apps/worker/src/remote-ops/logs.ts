@@ -34,6 +34,7 @@ export class FileLog {
   #fd: number | null = null;
   #size = 0;
   #failed = false;
+  #closed = false;
 
   constructor(dataDir: string, maxBytes = DEFAULT_LOG_FILE_BYTES, options: FileLogOptions = {}) {
     this.dir = options.dir ?? join(dataDir, 'logs');
@@ -47,7 +48,7 @@ export class FileLog {
   }
 
   #openFile(): number | null {
-    if (this.#fd !== null || this.#failed) return this.#fd;
+    if (this.#fd !== null || this.#failed || this.#closed) return this.#fd;
     try {
       mkdirSync(this.dir, { recursive: true, mode: this.#mode === 0o600 ? 0o700 : 0o755 });
       this.#fd = openSync(this.path, 'a', this.#mode);
@@ -83,7 +84,12 @@ export class FileLog {
     this.#size = 0;
   }
 
+  /**
+   * Closes the file for good: a line logged after shutdown (late background work) goes to the next sink only and
+   * never re-creates `<dataDir>/logs` after the worker stopped.
+   */
   close(): void {
+    this.#closed = true;
     if (this.#fd !== null) closeSync(this.#fd);
     this.#fd = null;
   }

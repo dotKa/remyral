@@ -258,10 +258,13 @@ export class PackageCaches {
     this.#timer.unref();
   }
 
-  stop(): void {
+  /** Cancels a scheduled sweep and waits for one already running (it moves and deletes under the data dir). */
+  async stop(): Promise<void> {
     this.#stopped = true;
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
+    this.#again = false;
+    await this.#sweeping?.catch(() => undefined);
   }
 
   /** Scan sizes and evict least recently used projects (not in use) until the total fits the limit. */
