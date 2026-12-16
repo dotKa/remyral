@@ -9,6 +9,7 @@ import type { Logger, Redactor } from '@remyral/observability';
 import type { RuntimeKind, RuntimePolicyDelivery } from '@remyral/protocol';
 import type { WorkerConfig } from '../config/schema.js';
 import type { WorkerDaemon } from '../daemon/daemon.js';
+import { BackgroundWork } from '../daemon/background.js';
 import type { FileOps } from '../fs/ops.js';
 import type { SecretStore } from '../secrets/store.js';
 import { RuntimeRegistry } from '../runtimes/registry.js';
@@ -177,6 +178,11 @@ export async function jobRunnerFromConfig(
       cause?: 'refresh_contention' | 'expired',
       account?: string,
     ) => void;
+    /**
+     * Work started in the background (the registry rebuild after a new configuration) that the worker's shutdown
+     * waits for. Default: a tracker of its own (nothing waits for it).
+     */
+    readonly background?: BackgroundWork;
     /** p13-runtime-accounts: the accounts in effect changed (new configuration): folders, CAPABILITIES. */
     readonly onAccountsChanged?: (accounts: readonly RuntimeAccount[]) => void;
     /** p5-claude-auth-health: whether a Claude process of the worker user runs (default: the OS process list). */
@@ -334,6 +340,7 @@ export async function jobRunnerFromConfig(
         : () => sweepLocks([a.folder ?? '', a.loginDir ?? '']);
     },
   });
+  const background = deps.background ?? new BackgroundWork();
   const registry = await RuntimeRegistry.create({
     enabled: initial.allowedRuntimes,
     auth: initial.runtimeAuth,
@@ -428,12 +435,20 @@ export async function jobRunnerFromConfig(
     } catch (err) {
       deps.logger.error('new repository allowlist refused; keeping the previous one', { err });
     }
-    registry
-      .reconfigure({ enabled: e.allowedRuntimes, auth: e.runtimeAuth, settings: e.runtimeSettings })
-      .then(() => deps.onRuntimesReconfigured?.())
-      .catch((err: unknown) => {
+    // Tracked: the rebuild writes `<dataDir>/runtime-state/<runtime>/reference`; shutdown waits for it.
+    background.run(
+      async () => {
+        await registry.reconfigure({
+          enabled: e.allowedRuntimes,
+          auth: e.runtimeAuth,
+          settings: e.runtimeSettings,
+        });
+        deps.onRuntimesReconfigured?.();
+      },
+      (err: unknown) => {
         deps.logger.error('runtime registry reconfiguration failed', { err });
-      });
+      },
+    );
   });
   // p6-warm-caches (ADR-0029): `<dataDir>/caches`, limit from the live configuration (re-read per use).
   const packageCaches = new PackageCaches({

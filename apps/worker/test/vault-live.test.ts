@@ -20,6 +20,9 @@ import { captureLines, nodeOps, pathHost, tempDir } from './helpers.js';
 
 // The daemon's start (store, device key, vault, …) can take seconds on a busy Windows runner.
 const START = { timeout: 15_000 };
+// Each step (a sealed credential applied, a key rotated and re-reported) writes and fsyncs files: on a busy Windows
+// runner one took longer than vi.waitFor's 1 s default (the vitest expect.poll setting does not apply to it).
+const WAIT = { timeout: 15_000 };
 
 const VALUE = 'sk-or-v1-0123456789abcdefLIVESECRET';
 
@@ -90,7 +93,7 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
       );
     await vi.waitFor(() => {
       expect(caps().length).toBeGreaterThan(0);
-    });
+    }, WAIT);
     const first = caps()[0]?.payload;
     expect(first?.features).toContain('credential-vault-v1');
     const key = first?.credentialVault?.key;
@@ -128,14 +131,14 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
     await vi.waitFor(() => {
       expect(transport.sent.some((m) => m.type === 'CREDENTIAL_STATUS')).toBe(true);
       expect(caps().length).toBeGreaterThan(before);
-    });
+    }, WAIT);
     const status = transport.sent.find((m) => m.type === 'CREDENTIAL_STATUS');
     expect(status?.payload).toEqual({ credentialId: 'openrouter', version: 1, outcome: 'applied' });
     await vi.waitFor(() => {
       expect(caps().at(-1)?.payload.credentialVault?.credentials).toEqual([
         expect.objectContaining({ id: 'openrouter', version: 1, env: 'OPENROUTER_API_KEY' }),
       ]);
-    });
+    }, WAIT);
     const store = new FileSecretStore(nodeOps(), join(dir, 'data'));
     expect((await store.get('vault-openrouter'))?.reveal()).toBe(VALUE);
 
@@ -168,7 +171,7 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
     await vi.waitFor(() => {
       const st = transport.sent.find((m) => m.type === 'WORKER_CONFIG_STATUS');
       expect(st?.payload).toMatchObject({ outcome: 'applied' });
-    });
+    }, WAIT);
     // The CAPABILITIES with the applied config follows the status: wait for it.
     await vi.waitFor(() => {
       expect(caps().at(-1)?.payload.workerConfig?.effective.runtimes?.pi).toMatchObject({
@@ -181,7 +184,7 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
         },
         provider: 'openrouter',
       });
-    });
+    }, WAIT);
 
     // Revocation deletes it; rotation announces a new key with the old one as previous.
     transport.emit({
@@ -196,7 +199,7 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
       expect(
         transport.sent.some((m) => m.type === 'CREDENTIAL_STATUS' && m.payload.outcome === 'revoked'),
       ).toBe(true);
-    });
+    }, WAIT);
     expect(await store.get('vault-openrouter')).toBeNull();
     transport.emit({
       kind: 'message',
@@ -204,7 +207,7 @@ describe('credential vault in the running daemon (p5-credentials-models)', { tim
     });
     await vi.waitFor(() => {
       expect(caps().at(-1)?.payload.credentialVault?.previousKeyId).toBe(key.keyId);
-    });
+    }, WAIT);
 
     // Nothing the daemon logged or sent contains the value.
     expect(log.lines.join('\n')).not.toContain(VALUE);

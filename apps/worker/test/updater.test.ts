@@ -116,7 +116,9 @@ function healthy(e: Env, version: string, pid = 4242) {
 
 const bundle = (e: Env) => readFile(e.install.bundle);
 
-describe('privileged updater: activation', () => {
+// Each activation installs, switches and rolls back real bundles (fsync'd atomic writes) under a virtual clock: the
+// time is all file I/O, and on a busy Windows runner one test took longer than the 5 s default.
+describe('privileged updater: activation', { timeout: 30_000 }, () => {
   it('verifies, switches the active bundle atomically, restarts and keeps the version after a healthy start', async () => {
     const e = await env();
     const v1 = signedRelease(key, '1.0.0');

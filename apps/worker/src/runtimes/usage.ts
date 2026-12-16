@@ -115,6 +115,7 @@ export class RuntimeUsageCollector {
   #timer: NodeJS.Timeout | null = null;
   #running: Promise<void> | null = null;
   #soon: NodeJS.Timeout | null = null;
+  #first: NodeJS.Timeout | null = null;
 
   constructor(o: RuntimeUsageCollectorOptions) {
     this.#o = o;
@@ -226,16 +227,22 @@ export class RuntimeUsageCollector {
     }, this.#o.tickMs ?? 60_000);
     this.#timer.unref();
     // First probe soon after start (not at once: CAPABILITIES and the first jobs go first).
-    setTimeout(() => {
+    this.#first = setTimeout(() => {
+      this.#first = null;
       void this.tick();
-    }, 15_000).unref();
+    }, 15_000);
+    this.#first.unref();
   }
 
-  stop(): void {
+  /** Cancels the timers (the first probe included) and waits for a probe round already running. */
+  async stop(): Promise<void> {
     if (this.#timer !== null) clearInterval(this.#timer);
     this.#timer = null;
     if (this.#soon !== null) clearTimeout(this.#soon);
     this.#soon = null;
+    if (this.#first !== null) clearTimeout(this.#first);
+    this.#first = null;
+    while (this.#running !== null) await this.#running.catch(() => undefined);
   }
 
   /**

@@ -4,7 +4,7 @@
 // otherwise it starts a grandchild in its process group, records both pids in
 // <cwd>/.fake-cli-pids.json and runs until stdin closes (like the CLI in stream-json mode).
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setInterval } from 'node:timers';
 
@@ -22,8 +22,10 @@ if (args[0] === 'auth' && args[1] === 'status') {
 const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
 grandchild.on('spawn', () => {
   try {
+    // Written aside and renamed: the test polls for the file and must never read it half-written.
+    const file = join(process.cwd(), '.fake-cli-pids.json');
     writeFileSync(
-      join(process.cwd(), '.fake-cli-pids.json'),
+      `${file}.tmp`,
       JSON.stringify({
         cli: process.pid,
         grandchild: grandchild.pid,
@@ -31,6 +33,7 @@ grandchild.on('spawn', () => {
         envNames: Object.keys(process.env),
       }),
     );
+    renameSync(`${file}.tmp`, file);
   } catch {
     // read-only cwd: pids are just not recorded
   }

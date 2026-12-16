@@ -18,7 +18,7 @@
  * `$CODEX_HOME/config.toml`; each one not disabled in the thread config sends `mcpServer/startupStatus/updated`.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setInterval, setTimeout } from 'node:timers';
@@ -58,8 +58,10 @@ const captured = (id: number): Json => {
 const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
 grandchild.on('spawn', () => {
   try {
+    // Written aside and renamed: the test polls for the file and must never read it half-written.
+    const file = join(process.cwd(), '.fake-codex.json');
     writeFileSync(
-      join(process.cwd(), '.fake-codex.json'),
+      `${file}.tmp`,
       JSON.stringify({
         pid: process.pid,
         grandchild: grandchild.pid,
@@ -68,6 +70,7 @@ grandchild.on('spawn', () => {
         codexHome: process.env.CODEX_HOME ?? null,
       }),
     );
+    renameSync(`${file}.tmp`, file);
   } catch {
     // ignore
   }
