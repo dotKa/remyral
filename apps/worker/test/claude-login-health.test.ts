@@ -302,7 +302,7 @@ describe('background re-check and wake detection', () => {
       now: () => now,
     });
     mon.start();
-    mon.stop();
+    await mon.stop();
     now += 30_000;
     await mon.tick();
     expect(login.checks).toBe(0); // not due yet
@@ -345,7 +345,7 @@ describe('background re-check and wake detection', () => {
       now: () => now,
     });
     mon.start();
-    mon.stop();
+    await mon.stop();
     now += 19 * 3600_000; // the PC was off for 19 h
     await mon.tick();
     expect(wakes).toHaveLength(1);

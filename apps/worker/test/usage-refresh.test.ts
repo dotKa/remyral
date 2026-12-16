@@ -138,7 +138,7 @@ describe('RuntimeUsageCollector (p15-usage-refresh)', () => {
     c.afterRun('claude-code', 'subscription', 'default');
     await vi.advanceTimersByTimeAsync(25_000);
     expect(calls).toEqual(['claude-code', 'codex', 'claude-code']);
-    c.stop();
+    await c.stop();
   });
 
   it('refresh(): reads now regardless of the interval and back-off, filtered, with outcomes and snapshots', async () => {
