@@ -52,9 +52,26 @@ Not: Bu sürümden önce kurulan makinelerde ayrıcalıklı kısım için kurulu
   - Kalan risk (kabul edildi): aynı ailedeki işler birbirinin dosyalarını o sırada görebilir/değiştirebilir — zaten
     birbirine görev metni, girdi ve sonuç veriyorlar. Unconfined iş hiçbir zaman paylaşmaz.
   - Ayrıntı: `docs/design/p9-subjob-local-login.md`, ADR-0034 ek 2.
-- macOS zaten paraleldi. Linux'ta host işleri hala sırayla (paralel için container profili).
+- macOS zaten paraleldi.
 - Not: Gerçek makinede henüz doğrulanmadı (UNVERIFIED); sürümden sonra Claude panelden Prepare + paralel iş testiyle
   doğrulayacak.
+
+## Linux'ta paralel host işleri (bubblewrap)
+- Linux / Raspberry Pi'de her host-restricted iş kendi bubblewrap görünümünde çalışır (kendi kullanıcı, bağlama ve
+  IPC ad alanı). Diğer işlerin klasörleri ve worker'ın veri klasörü o işin içinden görünmez.
+- Paralel çalışma, makinede bir **çapraz erişim testi** geçtikten sonra açılır (iki deneme işi aynı anda çalışır;
+  biri diğerinin klasörüne ulaşabiliyorsa test geçmez). Kartta "Per-attempt Linux isolation: ok" ve host-restricted
+  altında "Parallel: up to N" görünür (N = "En çok paralel iş").
+- bubblewrap yoksa, root'a ait değilse, çekirdek kullanıcı ad alanına izin vermiyorsa (Ubuntu 24.04 varsayılanı),
+  test geçmediyse ya da `sandbox.linuxHostIsolation: "off"` ise host işleri eskisi gibi **sırayla** çalışır ve kart
+  nedenini yazar.
+- Açmak için: Sandbox kartı → **Prepare** ("ayrıcalıklı yardımcı" işaretli; bubblewrap paketini kurar) ya da elle
+  `sudo apt install bubblewrap`, sonra yeniden Prepare. Ubuntu 24.04 için ek adım: `docs/ops/worker-sandbox.md`.
+- Yine sırayla çalışanlar: `runtime-sandbox` işleri (runtime'ın kendi bubblewrap'i görünümün içinde çalışamaz) ve
+  farklı iş ailelerinden abonelik girişli (local-login) işler (worker'ın HOME klasörünü paylaşırlar). Yerel ayarlar →
+  Linux sandbox ayarları → "Abonelik işleri paralel" (`sandbox.linuxLoginStoreView`, varsayılan kapalı) açıksa
+  abonelik işleri de kendi özel HOME klasörüyle paralel çalışır. API anahtarlı işler paralel çalışır.
+- Ayrıntı: ADR-0067, `docs/design/p19-linux-host-isolation.md`.
 
 ## Unconfined (tam makine) modu
 - İş, worker'ın servis hesabıyla, dosya ve ağ kısıtlaması olmadan çalışır. Süre ve kaynak limitleri yine geçerli.
