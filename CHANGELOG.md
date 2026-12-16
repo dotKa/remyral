@@ -6,6 +6,8 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
 ### Changed
 
 - The Claude Code runtime pin moved from Agent SDK 0.3.310 / CLI 2.1.310 to Agent SDK 0.3.335 / CLI 2.1.335. A live
@@ -22,6 +24,9 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Security
 
+- The Pi runtime pin moved from 1.4.0 to 1.6.0, which removes the undici and minimatch advisories of the Pi runtime,
+  and the Claude Code runtime's lockfile takes the patched hono and @hono/node-server (its SDK and CLI pins are
+  unchanged). Machines keep the Pi they have until the owner installs the new pin; the previous pin stays installable.
 - The Pi runtime pin moved from 1.6.0 to 1.8.0, which removes the cross-spawn (critical) and minimatch advisories of
   the Pi runtime. Machines keep the Pi they have until the owner installs the new pin through a worker release; the
   previous pin (1.6.0) stays installable.
@@ -33,10 +38,25 @@ Release tooling reads the notes of a release from its section here (falling back
 - semver 7.8.6 instead of 7.8.5 (GHSA-rfgr-cjwv-66j6, moderate, ReDoS). Master: bullmq 6.3.11 → 6.7.14, which
   requires semver 7.8.6; fastify 5.12.8 now resolves semver 7.8.6 as well. The Pi 1.8.0 runtime installs semver
   7.8.6 through an npm override (Pi 1.8.0 to 1.10.0 require 7.8.5 exactly); as with minimatch, new Pi 1.8.0 installs
-  get it from the next worker release, and a machine that already has Pi 1.8.0 keeps 7.8.5 until it is reinstalled.
+  get it from the next worker release, and a machine that already has Pi 1.8.0 keeps 7.8.5 until it is reinstalled. (#23)
+- Dependencies with published advisories were updated to their patched releases: cross-spawn 7.0.6 to 7.1.2
+  (GHSA-ghv9-86vm-4v8m, critical; also in the Claude Code runtime's lockfile, whose SDK and CLI pins are unchanged),
+  react-router 8.4.0 to 8.5.3 in the web console (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj, high) and ws 8.22.0 to
+  8.23.1 in the master and the worker (GHSA-37g9-w4hg-h9qr, high). (#11)
+- Regular expressions that ran on untrusted text (the link checker's page and stylesheet scanner, workflow template
+  parsing, protocol text helpers, usage-limit reset times, memory statements and Turkish suffix handling) could
+  backtrack for seconds on crafted input; they are now linear, with tests on pathological input. Regular expressions
+  built from a node id or a group name escape every metacharacter, npm scoped package names encode every `/`, and
+  a draft summary labels an HTTP output "Slack" only for slack.com or one of its subdomains. (#8)
 
 ### Fixed
 
+- Worker: the first CAPABILITIES of a session no longer wait for the container engine CLI (`docker version`, up to
+  15 s) to decide on code-node support; the last answer is sent at once and CAPABILITIES are re-sent when the
+  background check changes it. Job admission still waits for the check. (#14)
+- Worker (Windows): the worker connects without waiting for the PowerShell job runner self-test, which took 5 to 19 s
+  on a cold PowerShell, so a machine booting no longer stays offline that long. Host jobs are declined until the
+  self-test answers, then CAPABILITIES are re-sent. (#15)
 - Worker (Windows): stopping the worker while its startup job runner self-test was still running left that PowerShell
   process behind, holding `remyral-jobrun.ps1` in the data directory open. The worker's stop now cancels the
   self-test and waits until its process has exited (and for a per-job account self-test already under way).
@@ -97,9 +117,6 @@ This is the first public release of the control plane (0.9.0, before 1.0); the e
 
 - Dependencies with published advisories were updated to their patched releases: fastify, and through the lockfile
   body-parser, qs, hono, @hono/node-server, fast-uri and (test-only) undici.
-- The Pi runtime pin moved from 1.4.0 to 1.6.0, which removes the undici and minimatch advisories of the Pi runtime,
-  and the Claude Code runtime's lockfile takes the patched hono and @hono/node-server (its SDK and CLI pins are
-  unchanged). Machines keep the Pi they have until the owner installs the new pin; the previous pin stays installable.
 - Decrypting stored push-notification keys now states the expected authentication tag length explicitly.
 - Tool archives that contain symbolic links can no longer place files outside their extraction directory.
 - Requests to a self-managed GitLab and to an extension registry follow the same outbound address rules as other
