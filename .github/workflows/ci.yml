@@ -38,6 +38,15 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # Anonymous Docker Hub pulls from shared runners are rate limited ("toomanyrequests", "unauthorized"). Pull
+      # Docker Hub images through Google's public mirror; images stay pinned by digest, so the content is identical.
+      - name: Docker Hub mirror
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '. + {"registry-mirrors":["https://mirror.gcr.io"]}' > "$RUNNER_TEMP/daemon.json"
+          sudo install -m 644 "$RUNNER_TEMP/daemon.json" "$f"
+          sudo systemctl restart docker
+          docker info --format '{{.RegistryConfig.Mirrors}}'
       # Master integration tests need Postgres + Redis (infra/dev).
       - name: Start dev stack
         run: pnpm dev:keygen && pnpm dev:up
