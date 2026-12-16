@@ -30,6 +30,10 @@ Release tooling reads the notes of a release from its section here (falling back
   machine that already has Pi 1.8.0 keeps 11.0.9 until the owner reinstalls Pi 1.8.0 on it.
 - Development tooling: eslint 10.16.0 and typescript-eslint 8.74.0, which no longer pull in the vulnerable minimatch
   10.x.
+- semver 7.8.6 instead of 7.8.5 (GHSA-rfgr-cjwv-66j6, moderate, ReDoS). Master: bullmq 6.3.11 → 6.7.14, which
+  requires semver 7.8.6; fastify 5.12.8 now resolves semver 7.8.6 as well. The Pi 1.8.0 runtime installs semver
+  7.8.6 through an npm override (Pi 1.8.0 to 1.10.0 require 7.8.5 exactly); as with minimatch, new Pi 1.8.0 installs
+  get it from the next worker release, and a machine that already has Pi 1.8.0 keeps 7.8.5 until it is reinstalled.
 
 ### Fixed
 

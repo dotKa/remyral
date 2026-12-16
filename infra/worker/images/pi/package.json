@@ -7,8 +7,9 @@
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0"
   },
-  "//overrides": "minimatch 11.0.10: GHSA-3924-r96c-gp9w (low; pi 1.8.0 pins minimatch 11.0.9 exactly, no newer pi). Remove when a pi release depends on >= 11.0.10. docs/security/dependency-policy.md §4.",
+  "//overrides": "minimatch 11.0.10: GHSA-3924-r96c-gp9w (low; pi 1.8.0 pins minimatch 11.0.9 exactly, no newer pi). semver 7.8.6: GHSA-rfgr-cjwv-66j6 (moderate; pi 1.8.0 pins semver 7.8.5 exactly, no pi release up to 1.10.0 depends on >= 7.8.6). Remove each when a pi release depends on the fixed version. docs/security/dependency-policy.md §4.",
   "overrides": {
-    "minimatch": "11.0.10"
+    "minimatch": "11.0.10",
+    "semver": "7.8.6"
   }
 }
