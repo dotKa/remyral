@@ -483,7 +483,9 @@ danger warning, a multi-job action; a job draft among them also offers "Formda d
 ### 11.3 Composer: commands, mentions, templates
 
 - **Slash commands** (`compose/slash.ts`, pure): `/iş`, `/yayınla`, `/onaylar`, `/limitler`, `/makine`, `/iptal`,
-  `/yeniden` (ASCII aliases, Turkish letters folded). A list opens on `/` at the start of the field (↑ ↓ Enter / Tab,
+  `/yeniden` (ASCII aliases, Turkish letters folded); the English console shows `/job`, `/deploy`, `/approvals`,
+  `/limits`, `/machine`, `/cancel`, `/rerun`. Every language's names are accepted in every language (they live in
+  `slash.ts`, not the lazy catalogs), and a command is sent with the console language's name and intent line. A list opens on `/` at the start of the field (↑ ↓ Enter / Tab,
   Esc); a row of quick chips inserts the same commands. On sending, `/komut words` becomes the person's words plus one
   plain intent line naming the existing tool that serves it (`draft_job`, `draft_deploy` / `deployOnSuccess`,
   `list_approvals`, `runtime_limits`, `describe_worker`, `draft_job_action` cancel / run_again). A command that needs

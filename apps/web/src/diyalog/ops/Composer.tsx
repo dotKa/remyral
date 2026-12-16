@@ -16,6 +16,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -40,7 +41,7 @@ import {
   matchCommands,
   planCommand,
   planSlashCommand,
-  SLASH_COMMANDS,
+  slashCommands,
   type SlashCommand,
   slashQuery,
 } from '../compose/slash';
@@ -59,7 +60,7 @@ import { SaveSecretPanel } from '../vault/SaveSecretPanel';
  * confirm; nothing runs without that confirmation.
  *
  * Faz 3 (docs/design/p12-diyalog.md §11.3): slash commands (`/iş`, `/yayınla`, `/onaylar`, `/limitler`, `/makine`,
- * `/iptal`, `/yeniden`) from a list that opens on `/` at the start of the field and from a row of quick chips; `@`
+ * `/iptal`, `/yeniden`; in English `/job`, `/deploy`, … — both languages' commands are accepted) from a list that opens on `/` at the start of the field and from a row of quick chips; `@`
  * mentions of projects, jobs, machines, outputs and folders (the chat's own picker data, `GET /chat/mentions`; the
  * master resolves each again as the sender); "Şablondan" picks a saved template. On sending, a command becomes the
  * person's words plus one intent line the assistant understands (compose/slash.ts) — no new tool, no new rights.
@@ -127,29 +128,22 @@ export interface ComposerSeed {
   readonly n: number;
 }
 
-/** The quick chips: every slash command with its short label. */
+/** The quick chips: every slash command (in the console's language) with its short label. */
 function quickChips(
+  commands: readonly SlashCommand[],
   w: Messages['home']['composer']['quick'],
 ): readonly { readonly cmd: SlashCommand; readonly label: string }[] {
-  const label = (name: string): string => {
-    switch (name) {
-      case '/iş':
-        return w.newJob;
-      case '/yayınla':
-        return w.publish;
-      case '/onaylar':
-        return w.approvals;
-      case '/limitler':
-        return w.limits;
-      case '/makine':
-        return w.machine;
-      case '/iptal':
-        return w.cancel;
-      default:
-        return w.retry;
-    }
+  const label: Readonly<Record<SlashCommand['key'], string>> = {
+    job: w.newJob,
+    publish: w.publish,
+    approvals: w.approvals,
+    limits: w.limits,
+    machine: w.machine,
+    cancel: w.cancel,
+    rerun: w.retry,
+    plan: '',
   };
-  return SLASH_COMMANDS.map((c) => ({ cmd: c, label: label(c.name) }));
+  return commands.map((c) => ({ cmd: c, label: label[c.key] }));
 }
 
 function Kbd(props: { readonly children: ReactNode }): ReactNode {
@@ -375,7 +369,9 @@ export function Composer(props: {
   // p17-ui-polish: next to the attach / microphone buttons a phone fits a short placeholder on one line.
   const phone = usePhoneSheet();
   const mentionTypes = all.chat.mention.types;
-  const quick = quickChips(w.quick);
+  // The commands in the console's language (the other languages' commands are accepted too, see slash.ts).
+  const slash = useMemo(() => slashCommands(locale), [locale]);
+  const quick = quickChips(slash, w.quick);
   const locked = props.disabled === true;
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -495,10 +491,7 @@ export function Composer(props: {
   const commands =
     q === null
       ? []
-      : matchCommands(
-          q,
-          plan === undefined ? SLASH_COMMANDS : [planSlashCommand(tp.mode.slashHint), ...SLASH_COMMANDS],
-        );
+      : matchCommands(q, plan === undefined ? slash : [planSlashCommand(tp.mode.slashHint), ...slash]);
   const [planError, setPlanError] = useState<string | null>(null);
   const togglePlan = (on: boolean): void => {
     if (plan === undefined) return;
@@ -589,7 +582,7 @@ export function Composer(props: {
         ? { ok: true as const, text: planCmd.arg }
         : safe.trim() === '' && template === null
           ? { ok: true as const, text: '' }
-          : expandSlash(safe, template);
+          : expandSlash(safe, template, locale);
     if (!out.ok) {
       setError(out.message);
       return;
