@@ -8,6 +8,11 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Fixed
 
+- Worker: an `ops.cancel` that reached the worker right after it accepted a cancellable remote operation (runtime
+  install / verify / capability verify, tool install, MCP install, code image prepare), while it was still writing
+  its replay-protection state, was refused `not_running` and the operation then ran to completion ("Cancel did
+  nothing"). The operation's abort controller now exists from the moment the command is accepted: the cancel is
+  answered `succeeded` and the operation ends `cancelled` without starting. (#27)
 - Linux worker: every CAPABILITIES message (the Sandbox card's status and the sandbox readiness) waited for the
   container engine (`docker info`, 15 s timeout, plus an image check per enabled runtime, the status asking each
   runtime twice), so a slow or still-starting engine delayed the machine's first CAPABILITIES by up to 15 s per
