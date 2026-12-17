@@ -780,6 +780,25 @@ write_secret_files() {
     if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 "$d"; fi
   fi
 }
+# Let's Encrypt: Traefik applies an entry point's certResolver only to routers that have no TLS section of their own,
+# and every compose router sets tls=true, so no certificate was ever requested. This file-provider router carries the
+# resolver for the console name: Traefik requests and renews the certificate, and the compose routers serve it from the
+# certificate store (matched by SNI). Other TLS modes remove the file.
+write_acme_route() { # write_acme_route DOMAIN TLS_MODE
+  local f="$DATA_DIR/proxy/dynamic/acme.yml"
+  if [ "$2" != letsencrypt ] || [ -z "$1" ]; then
+    if [ -f "$f" ]; then run rm -f "$f"; fi
+    return 0
+  fi
+  # shellcheck disable=SC2016 # the backticks are literal: Traefik rule syntax
+  {
+    printf '# Written by remyral-ctl: requests and renews the Let'"'"'s Encrypt certificate for %s.\n' "$1"
+    printf 'http:\n  routers:\n    remyral-acme:\n      entryPoints: [https]\n'
+    printf '      rule: "Host(`%s`) && Path(`/.well-known/remyral-acme`)"\n' "$1"
+    printf '      priority: 1\n      service: noop@internal\n'
+    printf '      tls:\n        certResolver: le\n        domains:\n          - main: "%s"\n' "$1"
+  } | write_file "$f" 0644
+}
 write_proxy_config() {
   local f="$DATA_DIR/proxy/traefik.yml" cidr
   # shellcheck disable=SC2016 # the backticks are literal: Traefik rule syntax and a command in a YAML comment
@@ -809,6 +828,7 @@ write_proxy_config() {
     printf 'tls:\n  stores:\n    default:\n      defaultCertificate:\n        certFile: /etc/traefik/certs/server.crt\n        keyFile: /etc/traefik/certs/server.key\n' |
       write_file "$DATA_DIR/proxy/dynamic/tls.yml" 0644
   fi
+  write_acme_route "$DOMAIN" "$TLS_MODE"
 }
 install_update_timer() {
   if [ "$UPDATE_CHECK" = 0 ]; then return 0; fi
@@ -1145,6 +1165,9 @@ cmd_upgrade() {
   local migrated=1
   if [ "$DRY" = 0 ]; then dc "$nextrel" "$nextenv" run --rm --no-TTY migrate || migrated=0; fi
   after="$(db_head)"
+
+  # Installations from before the Let's Encrypt resolver route get it here (no restart: the file provider watches).
+  write_acme_route "$(env_value "$STACK_ENV" REMYRAL_DOMAIN)" "$(env_value "$STACK_ENV" REMYRAL_TLS_MODE)"
 
   step "start $v"
   show "$(dc_show "$nextrel" "$nextenv") up -d --wait --wait-timeout 300 --remove-orphans master web proxy backup"
@@ -1483,6 +1506,7 @@ apply_domain_change() { # apply_domain_change ID DOMAIN TLS EMAIL
   cp -p "$STACK_ENV" "$STATE_DIR/stack.env.domain-prev"
   cp -p "$DATA_DIR/proxy/traefik.yml" "$STATE_DIR/traefik.yml.domain-prev"
   write_alias_routes "$old"
+  write_acme_route "$new" "$tls"
   set_env_value "$STACK_ENV" REMYRAL_DOMAIN "$new"
   set_env_value "$STACK_ENV" REMYRAL_TLS_MODE "$tls"
   [ -z "$email" ] || set_env_value "$STACK_ENV" REMYRAL_ACME_EMAIL "$email"
@@ -1509,6 +1533,7 @@ apply_domain_change() { # apply_domain_change ID DOMAIN TLS EMAIL
   cp -p "$STATE_DIR/stack.env.domain-prev" "$STACK_ENV"
   cp -p "$STATE_DIR/traefik.yml.domain-prev" "$DATA_DIR/proxy/traefik.yml"
   remove_alias_routes
+  write_acme_route "$old" "$old_tls"
   dc "$rel" "$RELEASE_ENV" up -d --wait --wait-timeout 300 master web >/dev/null 2>&1 || true
   if [ "$proxy_changed" = 1 ]; then
     dc "$rel" "$RELEASE_ENV" up -d --force-recreate proxy >/dev/null 2>&1 || true
