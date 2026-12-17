@@ -84,6 +84,7 @@ import {
 import { sandboxReadiness } from '../probe/capabilities.js';
 import { defaultInstallDir } from '../sandbox/factory.js';
 import { SandboxPreparer } from '../sandbox/prepare.js';
+import { type ContainerCheck, ContainerCheckSnapshot } from '../sandbox/container-snapshot.js';
 import { buildSandboxStatus, privilegedHelperAvailable } from '../sandbox/status.js';
 import {
   collectDiagnostics,
@@ -935,7 +936,25 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
   let daemonRef: WorkerDaemon | null = null;
   // p5-sandbox-ops: the Sandbox card's data and the prepare operation.
   const installDir = defaultInstallDir();
-  const sandboxStatus = async () =>
+  // #30: CAPABILITIES carry the container engine's last answer (or "checking") instead of awaiting `docker info` and
+  // `image inspect` per runtime; one background check at a time, CAPABILITIES re-sent when an answer changes. Only on
+  // Linux (ADR-0007; elsewhere the runner answers at once). Job admission and Prepare keep the runner's own check.
+  const containerSnapshot = new ContainerCheckSnapshot({
+    check: (rt) => {
+      const r = wiring.sandbox?.runners;
+      if (r === undefined) return Promise.reject(new Error('sandbox runners unavailable'));
+      return rt === undefined ? r.container.check() : r.container.check(rt);
+    },
+    onChanged: () => {
+      daemonRef?.refreshCapabilities();
+    },
+  });
+  const capabilitiesContainerCheck = (): ContainerCheck | undefined =>
+    wiring.sandbox?.runners.platform === 'linux'
+      ? (rt) => Promise.resolve(containerSnapshot.check(rt))
+      : undefined;
+  /** The Sandbox card's data: live (Prepare) or, for CAPABILITIES, with the container snapshot (#30). */
+  const sandboxStatus = async (containerCheck?: ContainerCheck) =>
     buildSandboxStatus({
       runners: wiring.sandbox?.runners ?? null,
       runnersError: wiring.sandboxError,
@@ -946,6 +965,7 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
         : {}),
       workspaceRoot: config.workspaceRoot,
       privilegedHelper: await privilegedHelperAvailable(installDir),
+      ...(containerCheck === undefined ? {} : { containerCheck }),
     });
   // p17-worker-managed: worker.uninstall / helper.manage go to the privileged helper through the prepare trigger.
   const manageRequester = new ManageRequester({
@@ -959,8 +979,10 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
     dataDir: config.dataDir,
     installDir,
     runners: () => wiring.sandbox?.runners ?? null,
-    status: sandboxStatus,
+    status: () => sandboxStatus(),
     changed: () => {
+      // Prepare may have started the engine or pulled images: the snapshot asks again (#30).
+      containerSnapshot.invalidate();
       daemonRef?.refreshCapabilities();
     },
     restart: () => {
@@ -1238,6 +1260,7 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
             if (provider === undefined) throw new Error('unreachable');
             const effective = managed.effective;
             const base = await provider(effective.maxParallelJobs, policies.store.policy, probeFollowPins());
+            const containerCheck = capabilitiesContainerCheck();
             // Sandbox readiness from the runners' self-checks, adapter capability sets, project allowlist.
             const caps = await workerCapabilities(base, {
               registry: wiring.registry,
@@ -1246,6 +1269,7 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
               enabledRuntimes: effective.allowedRuntimes,
               projects: [...Object.keys(effective.projects), ...Object.keys(effective.workspaces)],
               allowedProfiles: effective.sandboxProfiles,
+              ...(containerCheck === undefined ? {} : { containerCheck }),
             });
             // p9-queue-priority: per-profile slots, from the same facts the profile selection enforces (T-SBX-4).
             const slots = profileSlots({
@@ -1483,7 +1507,7 @@ export async function runWorker(deps: RunWorkerDeps): Promise<DaemonStopInfo> {
                     : undefined;
                 })(),
               }),
-              sandboxStatus: await sandboxStatus(),
+              sandboxStatus: await sandboxStatus(capabilitiesContainerCheck()),
               assistant: await assistant.report(),
               runtimes: applyManagedVersions(caps.runtimes, installer).map((r) =>
                 loginExpired(r.runtime) ? { ...r, authenticated: 'no' as const } : r,

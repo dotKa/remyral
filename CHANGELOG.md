@@ -17,6 +17,22 @@ Release tooling reads the notes of a release from its section here (falling back
   the adapter probe or the cleanup) was answered "cancelled" and still ended `succeeded`, so the master could record
   the version as a verified candidate. Once the worker accepted the cancel, the operation now ends `cancelled`; the
   complete report is still delivered. Same rule as the capability verification. (#28)
+- Linux worker: every CAPABILITIES message (the Sandbox card's status and the sandbox readiness) waited for the
+  container engine (`docker info`, 15 s timeout, plus an image check per enabled runtime, the status asking each
+  runtime twice), so a slow or still-starting engine delayed the machine's first CAPABILITIES by up to 15 s per
+  check. CAPABILITIES now carry the last answer (or "checking the container engine") at once, one background check
+  runs at a time, and CAPABILITIES are re-sent when the answer changes; a sandbox Prepare makes it ask again. Job
+  admission still waits for the real check. Off Linux the container engine is no longer asked for the status at
+  all. (#30)
+
+### Security
+
+- The Pi 1.6.0 rollback pin (the previous pin, kept installable as the one allowed downgrade) now installs
+  `cross-spawn` 7.1.2, `minimatch` 11.0.10 and `semver` 7.8.6 instead of 7.0.6, 11.0.3 and 7.8.5 (GHSA-ghv9-86vm-4v8m,
+  critical; GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f, GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4,
+  GHSA-hqmv-qgp3-jx75, GHSA-rfgr-cjwv-66j6, moderate), the versions the current Pi 1.8.0 install already uses. A
+  rollback to Pi 1.6.0 gets them from the next worker release; a machine that still has a Pi 1.6.0 install keeps the
+  old versions until Pi 1.6.0 is reinstalled on it.
 
 ## [0.10.1] - 2026-12-17
 

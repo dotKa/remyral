@@ -2,7 +2,9 @@ import { adapterRevision, declaredStatuses, toProtocolCapabilities } from '@remy
 import { Capability, EvidenceRuntimeVersion, type RuntimeKind, type SandboxProfile } from '@remyral/protocol';
 import type { CapabilitiesPayload } from '../daemon/telemetry.js';
 import type { RuntimeRegistry, RuntimeStatus } from '../runtimes/registry.js';
+import type { ContainerCheck } from '../sandbox/container-snapshot.js';
 import type { SandboxRunners } from '../sandbox/factory.js';
+import type { ProfileCapability } from '../sandbox/policy.js';
 
 /**
  * CAPABILITIES from what the worker can actually do now (job runner wiring):
@@ -18,11 +20,15 @@ import type { SandboxRunners } from '../sandbox/factory.js';
 export type SandboxReadiness = NonNullable<CapabilitiesPayload['sandboxReadiness']>[number];
 
 const PROFILES: readonly SandboxProfile[] = ['container', 'runtime-sandbox', 'host-restricted'];
+/** #30: the container engine has not answered yet (CAPABILITIES are re-sent when it does). */
+const CONTAINER_CHECKING: ProfileCapability = { ready: false, reason: 'checking the container engine' };
 
 export async function sandboxReadiness(
   runners: Pick<SandboxRunners, 'container' | 'host' | 'runtimeSandbox'> | null,
   unavailableReason: string | null,
   runtimes: readonly RuntimeKind[],
+  /** #30: the container answers to use (CAPABILITIES: a snapshot; `null` = still checking); default the runner's. */
+  containerCheck?: ContainerCheck,
 ): Promise<SandboxReadiness[]> {
   if (runners === null) {
     const reason = `sandbox runners unavailable: ${unavailableReason ?? 'not created'}`.slice(0, 1000);
@@ -32,13 +38,14 @@ export async function sandboxReadiness(
   // container: per runtime (one pinned image per runtime).
   const containerReady: RuntimeKind[] = [];
   let containerReason: string | undefined;
+  const container = containerCheck ?? ((rt?: RuntimeKind) => runners.container.check(rt));
   for (const runtime of runtimes) {
-    const c = await runners.container.check(runtime);
+    const c = (await container(runtime)) ?? CONTAINER_CHECKING;
     if (c.ready) containerReady.push(runtime);
     else containerReason ??= `${runtime}: ${c.reason ?? 'not ready'}${c.remedy ? ` (${c.remedy})` : ''}`;
   }
   if (runtimes.length === 0) {
-    const c = await runners.container.check();
+    const c = (await container()) ?? CONTAINER_CHECKING;
     if (!c.ready) containerReason = `${c.reason ?? 'not ready'}${c.remedy ? ` (${c.remedy})` : ''}`;
   }
   out.push({
@@ -133,9 +140,16 @@ export async function workerCapabilities(
     readonly projects: readonly string[];
     /** ADR-0015: profiles the effective configuration allows (reported ready ∩ allowed); absent = all. */
     readonly allowedProfiles?: readonly SandboxProfile[];
+    /** #30: the container answers without waiting for the engine (see `ContainerCheckSnapshot`). */
+    readonly containerCheck?: ContainerCheck;
   },
 ): Promise<CapabilitiesPayload> {
-  const readiness = await sandboxReadiness(opts.runners, opts.runnersError, opts.enabledRuntimes);
+  const readiness = await sandboxReadiness(
+    opts.runners,
+    opts.runnersError,
+    opts.enabledRuntimes,
+    opts.containerCheck,
+  );
   const statuses = opts.registry === null ? [] : await opts.registry.refreshAll();
   return {
     ...base,

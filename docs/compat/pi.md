@@ -23,6 +23,19 @@ Status legend used in this file:
 
 ## 2. Pinned versions
 
+**Overrides 2026-12-17: the 1.6.0 rollback lock** (`infra/worker/runtimes/pi/previous/package-lock.json`, the one
+allowed downgrade; docs/security/dependency-policy.md §4). The 1.6.0 lock still had `cross-spawn` 7.0.6
+(GHSA-ghv9-86vm-4v8m, critical; GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, high), `minimatch` 11.0.3
+(GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75, moderate) and `semver` 7.8.5
+(GHSA-rfgr-cjwv-66j6, moderate), all required exactly by Pi 1.6.0. 1.6.0 stays the previous pin: it is the release pin
+right before 1.8.0 (`RELEASE_PIN_HISTORY`), and the pin itself does not change. The lock was regenerated from itself
+with npm `overrides` `cross-spawn` 7.1.2, `minimatch` 11.0.10, `semver` 7.8.6 (the exact versions and integrities of
+the 1.8.0 lock) and `npm install --package-lock-only --ignore-scripts --before=<now - 24 h>`: only those three entries
+changed (and `minimatch`'s own dependency range and engines field); Pi's root integrity is unchanged. The snapshot has
+no `package.json`, so this note is the record of the overrides. `pi-real`, `pi-assistant-real` and `pi-subtasks-real`
+of the 1.6.0-era adapter (the commit before the 1.8.0 bump) passed on darwin-arm64 against `npm ci` of the regenerated
+lock (31 tests). The next pin bump moves the 1.8.0 lock, which already carries its own overrides, into `previous/`.
+
 **Override 2026-12-08: `minimatch` 11.0.10 in the 1.8.0 lock** (`overrides` in `infra/worker/images/pi/package.json`,
 docs/security/dependency-policy.md §4). Pi 1.8.0, the latest release, requires `minimatch` 11.0.9 exactly, which has
 GHSA-3924-r96c-gp9w (low: a `__proto__` options key bypasses the cache-key weighting); 11.0.10 (released 2026-11-30)
