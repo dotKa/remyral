@@ -1049,6 +1049,21 @@ function notAuthenticated(job: PlacementJob, w: PlacementWorker): PlacementReaso
   };
 }
 
+/**
+ * #29: when the job's login wait started, as stored reasons say it: the earliest `waitingSince` of a
+ * `runtime_not_authenticated` reason (ISO-8601), or undefined when no reason carries one.
+ */
+export function loginWaitStart(
+  reasons: readonly { readonly code: string; readonly waitingSince?: string | undefined }[],
+): string | undefined {
+  let min: string | undefined;
+  for (const r of reasons) {
+    if (r.code !== 'runtime_not_authenticated' || r.waitingSince === undefined) continue;
+    if (min === undefined || r.waitingSince < min) min = r.waitingSince;
+  }
+  return min;
+}
+
 /** p10-claude-login-health: whether a placement excluded a machine only for want of a login (worth a wait). */
 export function hasLoginExclusion(result: PlacementResult): boolean {
   return result.rejected.some((r) => r.reasons.some((x) => x.code === 'runtime_not_authenticated'));

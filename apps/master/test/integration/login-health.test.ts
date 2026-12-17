@@ -65,6 +65,8 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
   let ownerId: string;
   let workerId: string;
   let worker: JobWorker | undefined;
+  /** The paired machine's data dir: a restart reconnects the same machine (#29). */
+  let workerDir: string | undefined;
   const dirs: string[] = [];
   /** What the fake `claude -p` probe answers. */
   let probeUsable = false;
@@ -131,8 +133,12 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
   /** The machine (paired and started on first use: pairing polls, which only works inside a test). */
   async function ensureWorker(): Promise<void> {
     if (worker !== undefined) return;
-    const dir = await tempDataDir(dirs);
-    workerId = await pairRealWorker(h, url, admin, secret, dir);
+    if (workerDir === undefined) {
+      const dir = await tempDataDir(dirs);
+      workerId = await pairRealWorker(h, url, admin, secret, dir);
+      workerDir = dir;
+    }
+    const dir = workerDir;
     const holder: { w: JobWorker | null } = { w: null };
     // The worker reports Claude Code signed out exactly while its LoginManager flags the login (daemon/run.ts).
     const caps: CapabilitiesPayload = {
@@ -336,5 +342,50 @@ describeIntegration('subscription login health (integration)', { timeout: 180_00
     await setLoginWaitStart(late, since);
     await expect.poll(() => state(late), { timeout: 20_000 }).toBe('FAILED');
     expect(await failure(late)).toMatch(/runtime_not_authenticated .*still signed out/);
+  });
+
+  // #29: a pass that finds the machine offline stores other reasons; the login wait must not start over when the
+  // machine comes back still signed out, or a machine that drops off once per wait period keeps the job queued forever.
+  it('the wait survives the machine dropping off: back still signed out after the wait, the job fails', async () => {
+    await resetLogin();
+    probeUsable = false;
+    const expired = await submit('login expired');
+    await expect.poll(() => state(expired), { timeout: 20_000 }).toBe('FAILED');
+    expect(login.isExpired('claude-code')).toBe(true);
+    const job = await submit('the machine drops off');
+    const stored = async () =>
+      (
+        await h.db.pool.query<{ reasons: { code: string; waitingSince?: string }[] }>(
+          'SELECT reasons FROM job_schedule_status WHERE job_id = $1',
+          [job],
+        )
+      ).rows[0]?.reasons ?? [];
+    await expect
+      .poll(async () => (await stored()).some((r) => r.code === 'runtime_not_authenticated'), {
+        timeout: 20_000,
+      })
+      .toBe(true);
+    // The machine disconnects; a dispatch pass sees it offline and stores other reasons (no login reason).
+    await worker?.stop();
+    worker = undefined;
+    await expect
+      .poll(
+        async () => {
+          const r = await stored();
+          return r.length > 0 && !r.some((x) => x.code === 'runtime_not_authenticated');
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(await state(job)).toBe('QUEUED');
+    // More than the login wait (30 min) passes while it is away (the console session is kept alive meanwhile).
+    for (const step of [16, 16]) {
+      h.clock.advance(step * 60_000);
+      expect((await admin.req('GET', `/jobs/${job}`)).statusCode).toBe(200);
+    }
+    // Back, still signed out: the wait that began before the drop-off is over.
+    await ensureWorker();
+    await expect.poll(() => state(job), { timeout: 20_000 }).toBe('FAILED');
+    expect(await failure(job)).toMatch(/runtime_not_authenticated .*still signed out/);
   });
 });
