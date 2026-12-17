@@ -6,6 +6,14 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Fixed
+
+- Worker: an `ops.cancel` that reached the worker right after it accepted a cancellable remote operation (runtime
+  install / verify / capability verify, tool install, MCP install, code image prepare), while it was still writing
+  its replay-protection state, was refused `not_running` and the operation then ran to completion ("Cancel did
+  nothing"). The operation's abort controller now exists from the moment the command is accepted: the cancel is
+  answered `succeeded` and the operation ends `cancelled` without starting. (#27)
+
 ## [0.10.1] - 2026-12-17
 
 ### Fixed
