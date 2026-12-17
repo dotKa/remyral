@@ -92,6 +92,11 @@ while the login really is expired the request fails at the refresh, before any m
   after the job waited for a login until …"). `PlacementReason` / `ReasonSummary` gain `waitingSince`.
 - Orchestrator: only when a placement excluded a machine for `runtime_not_authenticated`, it reads the job's stored
   schedule status, keeps the first `waitingSince` (else now) and re-places with the wait — no extra query otherwise.
+  The start is also kept in `job_schedule_status.login_wait_since` (migration 0224, #29): every pass overwrites the
+  stored reasons with its own, and a pass that found the machine offline (or excluded it for anything else) used to
+  drop the start, so a machine that dropped off once per wait period restarted the wait each time and kept the job
+  queued forever. The column keeps the earliest start across such passes and is cleared only when the job is placed;
+  the wait is read from the earlier of the column and the stored reason.
   `LOGIN_WAIT_MINUTES` (master env, default 30, 0 = fail at once, the old behaviour) → `timing.loginWaitMs`.
 - Notice once: the queue service's tick step (`queue-wait-notices`) tells the job's creator — kind `job.waiting`,
   severity warning, "Claude Code needs a login on <machine>", link to the machine's Runtimes card (**Log in again**) —

@@ -20,6 +20,11 @@ Release tooling reads the notes of a release from its section here (falling back
   runs at a time, and CAPABILITIES are re-sent when the answer changes; a sandbox Prepare makes it ask again. Job
   admission still waits for the real check. Off Linux the container engine is no longer asked for the status at
   all. (#30)
+- Control plane: a job waiting for a runtime re-login (`jobs.loginWaitMinutes`, default 30) restarted its wait whenever
+  the machine dropped off for a dispatch pass and came back still signed out, so a machine that disconnected at least
+  once per wait period kept the job queued forever. The wait now starts at the first pass that found the runtime
+  signed out and survives passes that store other reasons, until the job is placed (migration 0224 adds
+  `job_schedule_status.login_wait_since`). (#29)
 
 ### Security
 

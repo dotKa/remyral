@@ -61,6 +61,7 @@ import {
   holdAllowsFallback,
   infeasibleReason,
   type LoginWait,
+  loginWaitStart,
   type ManagedPlacementConfig,
   passedOverReason,
   place,
@@ -2226,20 +2227,25 @@ export class Orchestrator {
   }
 
   /**
-   * p10-claude-login-health: the job's login wait — since the first dispatch pass that found its runtime signed out
-   * (kept in the stored schedule status as `waitingSince`), for `timing.loginWaitMs`. Null when waits are off.
+   * p10-claude-login-health: the job's login wait — since the first dispatch pass that found its runtime signed out,
+   * for `timing.loginWaitMs`. Null when waits are off. The start is kept in `job_schedule_status.login_wait_since`,
+   * which survives passes that store other reasons (#29: the machine was offline for a pass), and in the stored
+   * reason's `waitingSince` (rows written before migration 0224); the earlier one counts.
    */
   async #loginWait(jobId: string): Promise<LoginWait | null> {
     const waitMs = this.deps.loginWaitMs?.() ?? this.timing.loginWaitMs ?? 0;
     if (waitMs <= 0) return null;
     const now = this.deps.clock();
-    const { rows } = await this.deps.pool.query<{ reasons: ReasonSummary[] | null }>(
-      `SELECT reasons FROM job_schedule_status WHERE job_id = $1`,
-      [jobId],
-    );
-    const stored = (rows[0]?.reasons ?? []).find((r) => r.code === 'runtime_not_authenticated')?.waitingSince;
-    const parsed = stored === undefined ? Number.NaN : Date.parse(stored);
-    const since = Number.isFinite(parsed) && parsed <= now.getTime() ? new Date(parsed) : now;
+    const { rows } = await this.deps.pool.query<{
+      reasons: ReasonSummary[] | null;
+      login_wait_since: Date | null;
+    }>(`SELECT reasons, login_wait_since FROM job_schedule_status WHERE job_id = $1`, [jobId]);
+    const stored = loginWaitStart(rows[0]?.reasons ?? []);
+    const starts = [
+      rows[0]?.login_wait_since?.getTime() ?? Number.NaN,
+      stored === undefined ? Number.NaN : Date.parse(stored),
+    ].filter((t) => Number.isFinite(t) && t <= now.getTime());
+    const since = starts.length > 0 ? new Date(Math.min(...starts)) : now;
     const until = new Date(since.getTime() + waitMs);
     return {
       since: since.toISOString(),
@@ -2256,12 +2262,17 @@ export class Orchestrator {
     at: Date,
     explanation: string | null = null,
   ): Promise<void> {
+    // #29: the login wait's start survives passes that store other reasons (the machine was offline, busy, …) until
+    // the job is placed; the earliest start counts (LEAST ignores NULL).
+    const loginSince = status === 'placed' ? null : (loginWaitStart(reasons) ?? null);
     await this.deps.pool.query(
-      `INSERT INTO job_schedule_status (job_id, status, reasons, worker_id, evaluated_at, explanation)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO job_schedule_status (job_id, status, reasons, worker_id, evaluated_at, explanation, login_wait_since)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (job_id) DO UPDATE SET status = EXCLUDED.status, reasons = EXCLUDED.reasons,
-         worker_id = EXCLUDED.worker_id, evaluated_at = EXCLUDED.evaluated_at, explanation = EXCLUDED.explanation`,
-      [jobId, status, JSON.stringify(reasons), workerId, at, explanation],
+         worker_id = EXCLUDED.worker_id, evaluated_at = EXCLUDED.evaluated_at, explanation = EXCLUDED.explanation,
+         login_wait_since = CASE WHEN EXCLUDED.status = 'placed' THEN NULL
+                                 ELSE LEAST(job_schedule_status.login_wait_since, EXCLUDED.login_wait_since) END`,
+      [jobId, status, JSON.stringify(reasons), workerId, at, explanation, loginSince],
     );
   }
 

@@ -3,6 +3,7 @@ import {
   eligibility,
   hasLoginExclusion,
   infeasibleReason,
+  loginWaitStart,
   place,
   type PlacementJob,
   type PlacementWorker,
@@ -730,5 +731,30 @@ describe('p15-merge-approvals: free disk under the minimum (disk_low)', () => {
     expect(codes(worker())).toEqual([]);
     expect(codes(worker({ disk: { freeBytes: 20 * GiB, minFreeBytes: 20 * GiB } }))).toEqual([]);
     expect(codes(low, { ...job, function: { type: 'network' } })).not.toContain('disk_low');
+  });
+});
+
+describe('#29: the login wait start of stored reasons', () => {
+  const reason = (code: string, waitingSince?: string) => ({
+    code,
+    permanent: false,
+    message: code,
+    workers: ['w-1'],
+    ...(waitingSince === undefined ? {} : { waitingSince }),
+  });
+
+  it('the earliest waitingSince of runtime_not_authenticated; other reasons do not count', () => {
+    expect(loginWaitStart([])).toBeUndefined();
+    expect(
+      loginWaitStart([reason('offline'), reason('capacity', '2026-10-18T07:00:00.000Z')]),
+    ).toBeUndefined();
+    expect(
+      loginWaitStart([
+        reason('runtime_not_authenticated', '2026-10-18T08:10:00.000Z'),
+        reason('offline'),
+        reason('runtime_not_authenticated', '2026-10-18T08:00:00.000Z'),
+        reason('runtime_not_authenticated'),
+      ]),
+    ).toBe('2026-10-18T08:00:00.000Z');
   });
 });
