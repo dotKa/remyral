@@ -127,6 +127,20 @@ const LOG_CHUNK_BYTES = 64 * 1024;
 const SEEN_FILE = 'remote-ops-seen.json';
 /** How long a finished command's last update is kept for re-sending after a reconnect. */
 const KEEP_LAST_MS = 30 * 60_000;
+/**
+ * #27: the kinds that `ops.cancel` can stop (they run under an abort controller). Their controller is created when the
+ * command is accepted, before the first await, so a cancel that arrives while the worker persists the replay state is
+ * honoured: the operation then ends `cancelled` without starting.
+ */
+const CANCELLABLE: ReadonlySet<OpsKind> = new Set<OpsKind>([
+  'runtime.install',
+  'runtime.verify',
+  'runtime.capabilities.verify',
+  'tool.install',
+  'tool.install.custom',
+  'mcp.install',
+  'code.images.prepare',
+]);
 /** p14-login-status-consistency: the longest a login operation's result waits for the runtime's re-probe. */
 const REPROBE_WAIT_MS = 20_000;
 
@@ -416,8 +430,18 @@ export class RemoteOpsAgent {
       refuse('disabled_locally', `remote ${group} is disabled in this worker's local config`);
       return;
     }
+    // #27: accepted from here on. The controller exists before the first await, so an `ops.cancel` handled while
+    // the replay state is written finds the operation and is answered `succeeded`.
+    const tracked = this.#commands.get(p.commandId);
+    if (tracked !== undefined && CANCELLABLE.has(kind)) tracked.abort = new AbortController();
     await this.#remember(p.commandId, Date.parse(p.expiresAt) + 5 * 60_000);
     this.#log.info('remote operation accepted', { commandId: p.commandId, kind });
+    if (tracked?.abort?.signal.aborted === true) {
+      tracked.abort = null;
+      this.#log.info('remote operation cancelled before it started', { commandId: p.commandId, kind });
+      emit({ state: 'cancelled', reason: 'cancelled', detail: 'cancelled before it started' });
+      return;
+    }
     try {
       if (p.op.kind === 'sandbox.prepare') {
         if (this.#d.prepareSandbox === undefined) emit({ state: 'refused', reason: 'unsupported' });
@@ -431,7 +455,21 @@ export class RemoteOpsAgent {
     } catch (err) {
       this.#log.error('remote operation failed unexpectedly', { commandId: p.commandId, kind, err });
       emit({ state: 'failed', reason: 'internal', detail: 'unexpected error on the worker (see its log)' });
+    } finally {
+      // An operation that refused before it adopted its controller leaves it behind; it is finished either way.
+      if (tracked !== undefined) tracked.abort = null;
     }
+  }
+
+  /**
+   * The abort controller of a cancellable operation: the one created when the command was accepted (#27; a cancel
+   * may already have reached it, and the work then stops at once through its signal), or a new one.
+   */
+  #controller(commandId: string): { t: Tracked | undefined; abort: AbortController } {
+    const t = this.#commands.get(commandId);
+    const abort = t?.abort ?? new AbortController();
+    if (t !== undefined) t.abort = abort;
+    return { t, abort };
   }
 
   /**
@@ -741,9 +779,7 @@ export class RemoteOpsAgent {
           );
           return;
         }
-        const t = this.#commands.get(commandId);
-        const abort = new AbortController();
-        if (t !== undefined) t.abort = abort;
+        const { t, abort } = this.#controller(commandId);
         emit({ state: 'accepted' });
         try {
           const out = await port.install(op, {
@@ -781,9 +817,7 @@ export class RemoteOpsAgent {
           });
           return;
         }
-        const t = this.#commands.get(commandId);
-        const abort = new AbortController();
-        if (t !== undefined) t.abort = abort;
+        const { t, abort } = this.#controller(commandId);
         emit({ state: 'accepted' });
         try {
           const out = await port.prepare({
@@ -906,9 +940,7 @@ export class RemoteOpsAgent {
           emit({ state: 'refused', reason: 'unsupported', detail: 'this worker build has no custom tools' });
           return;
         }
-        const t = this.#commands.get(commandId);
-        const abort = new AbortController();
-        if (t !== undefined) t.abort = abort;
+        const { t, abort } = this.#controller(commandId);
         emit({ state: 'accepted' });
         let lastProgressAt = 0;
         try {
@@ -1000,9 +1032,7 @@ export class RemoteOpsAgent {
       });
       return;
     }
-    const t = this.#commands.get(commandId);
-    const abort = new AbortController();
-    if (t !== undefined) t.abort = abort;
+    const { t, abort } = this.#controller(commandId);
     emit({ state: 'accepted' });
     try {
       const signed = await this.#d.verifyCapabilities(commandId, op, {
@@ -1051,9 +1081,7 @@ export class RemoteOpsAgent {
       emit({ state: 'refused', reason: 'unsupported', detail: 'this worker cannot verify runtime versions' });
       return;
     }
-    const t = this.#commands.get(commandId);
-    const abort = new AbortController();
-    if (t !== undefined) t.abort = abort;
+    const { t, abort } = this.#controller(commandId);
     emit({ state: 'accepted' });
     try {
       const report = await this.#d.verifyRuntime(op, {
@@ -1097,9 +1125,7 @@ export class RemoteOpsAgent {
       emit({ state: 'refused', reason: 'runtime_in_use', detail: `${runtime} jobs are running` });
       return;
     }
-    const t = this.#commands.get(commandId);
-    const abort = new AbortController();
-    if (t !== undefined) t.abort = abort;
+    const { t, abort } = this.#controller(commandId);
     emit({ state: 'accepted' });
     const progress = this.#progress(emit);
     try {
