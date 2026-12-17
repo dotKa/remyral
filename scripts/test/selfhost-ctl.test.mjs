@@ -1,6 +1,7 @@
 // p16-selfhost-onboarding: the release tool (scripts/release/control-plane.mjs) builds and signs real bundles into a
 // temp dir, and the published `install.sh` / `remyral-ctl` (bash + OpenSSL) installs, upgrades and rolls back from them
-// against a fake `docker` and `curl` (scripts/test/fixtures/selfhost/). Nothing is pulled, started or contacted.
+// against a fake `docker`, `curl`, `systemctl` and `ss` (scripts/test/fixtures/selfhost/). Nothing is pulled, started
+// or contacted.
 import { Buffer } from 'node:buffer';
 import { execFile, execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -83,6 +84,8 @@ for (const [name, file] of [
   ['docker', 'fake-docker.mjs'],
   ['curl', 'fake-curl.mjs'],
   ['systemctl', 'fake-systemctl.mjs'],
+  // #40: the install port check calls `ss`; the host's answer would depend on what else listens on 80 / 443.
+  ['ss', 'fake-ss.mjs'],
 ]) {
   writeFileSync(join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${join(FIXTURES, file)}" "$@"\n`);
   chmodSync(join(bin, name), 0o755);
@@ -435,6 +438,24 @@ describe('install.sh', { timeout: 120_000 }, () => {
       '--yes',
     ]);
     expect(r.stderr).toMatch(/--email is required/);
+    expect(existsSync(join(box.data, 'stack.env'))).toBe(false);
+  });
+
+  // #40: the port check runs the fake `ss` (scripts/test/fixtures/selfhost/fake-ss.mjs), never the host's, so a host
+  // that listens on 80 or 443 cannot fail these tests, and a host without `ss` still runs the check.
+  it('prerequisites: the port check asks the fake ss, never the host', async () => {
+    let r = await ctl(installer(), [...INSTALL, '--data-dir', box.data, '--dry-run']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('ok   port 80 is free');
+    expect(r.stdout).toContain('ok   port 443 is free');
+    expect(calls()).toContain('ss -ltnH sport = :443');
+    r = await ctl(installer(), [...INSTALL, '--data-dir', box.data, '--yes'], {
+      env: { FAKE_SS_BUSY: '443' },
+    });
+    expect(r.code).not.toBe(0);
+    expect(r.stdout).toContain('ok   port 80 is free');
+    expect(r.stdout).toContain('FAIL port 443 is already in use');
+    expect(r.stderr).toMatch(/1 prerequisite check\(s\) failed/);
     expect(existsSync(join(box.data, 'stack.env'))).toBe(false);
   });
 
