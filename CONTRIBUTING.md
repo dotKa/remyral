@@ -48,7 +48,8 @@ pnpm --filter @remyral/web exec vitest run src/some/area        # one package, o
   installer plan tests.
 - **Load-flaky tests:** on CI the master tests run two files at once and a failed one is retried twice
   (`REMYRAL_MASTER_TEST_WORKERS`, `REMYRAL_TEST_RETRY`); the job summary lists every test that passed only on a retry.
-  Known ones and their symptoms: [Flaky tests on hosted runners](https://github.com/dotKa/remyral/issues/4).
+  Known ones are tracked as issues with the [`flaky-test`](https://github.com/dotKa/remyral/issues?q=label%3Aflaky-test)
+  label; the earlier collection is in [Flaky tests on hosted runners](https://github.com/dotKa/remyral/issues/4).
 - **Real container engine:** the worker's container-profile escape suite (`apps/worker/test/sandbox-escape/`) and the
   code-node image tests build and run the pinned images against a real Docker engine; they run only with
   `REMYRAL_TEST_DOCKER=1` (CI does not set it: a hosted runner's engine and user ids do not match a worker host).
