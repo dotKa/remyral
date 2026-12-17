@@ -742,3 +742,67 @@ describe('remote-ops agent: ops.cancel for an accepted operation that has not st
     expect(restart).toHaveBeenCalledTimes(1);
   });
 });
+
+// #28: the same late-cancel rule as `runtime.capabilities.verify` (d87de61). The real verifier passes the signal only
+// to staging; a cancel accepted during the self-test, the adapter probe or the cleanup still let the op end `succeeded`.
+describe('remote-ops agent: runtime.verify after an accepted cancel (#28)', () => {
+  const op = {
+    kind: 'runtime.verify' as const,
+    runtime: 'codex' as const,
+    version: '1.0.0',
+    source: { package: '@openai/codex', packageVersion: '1.0.0', integrity: `sha512-${'A'.repeat(86)}==` },
+  };
+  const report = {
+    runtime: 'codex' as const,
+    version: '1.0.0',
+    passed: true,
+    checks: [
+      { id: 'integrity' as const, status: 'passed' as const, required: true },
+      { id: 'adapter_probe' as const, status: 'passed' as const, required: true },
+    ],
+  };
+
+  it('a cancel accepted after every check was decided still ends the op cancelled, with the complete report', async () => {
+    const k = key();
+    let inVerifier!: () => void;
+    const entered = new Promise<void>((r) => {
+      inVerifier = r;
+    });
+    const { a, sent } = await agent(
+      {
+        verifyRuntime: (_op, opts) =>
+          new Promise((resolve) => {
+            // Ignores the abort like the verifier's phases after staging do: the report is already decided.
+            opts.signal.addEventListener('abort', () => {
+              resolve(report);
+            });
+            inVerifier();
+          }),
+      },
+      [k.lease],
+    );
+    const target = command(op, k);
+    const running = a.onCommand(WORKER, target);
+    await entered;
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    await running;
+    expect(sent.filter((u) => u.kind === 'ops.cancel').at(-1)?.state).toBe('succeeded');
+    expect(sent.filter((u) => u.commandId === target.commandId).at(-1)).toMatchObject({
+      state: 'cancelled',
+      reason: 'cancelled',
+      runtimeVerify: report,
+    });
+  });
+
+  it('without a cancel the op still ends succeeded with its report', async () => {
+    const k = key();
+    const { a, sent } = await agent({ verifyRuntime: () => Promise.resolve(report) }, [k.lease]);
+    const target = command(op, k);
+    await a.onCommand(WORKER, target);
+    expect(sent.filter((u) => u.commandId === target.commandId).map((u) => u.state)).toEqual([
+      'accepted',
+      'succeeded',
+    ]);
+    expect(sent.at(-1)).toMatchObject({ runtimeVerify: report });
+  });
+});

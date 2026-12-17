@@ -99,6 +99,11 @@ passed`, checks, machine, OS/arch, lock). This is exactly "the automatable subse
 contract test, the version stays `unverified` in capabilities until it is the release pin. The console shows the
 candidate with its checks and a download of the lock.
 
+An `ops.cancel` the worker answered `succeeded` always ends the `runtime.verify` op `cancelled` (#28), also when it
+landed after staging, where the self-test, the adapter probe and the cleanup run without the signal: the report is
+then complete and still delivered, and the master records the run as `error` (reason `cancelled`), never as a verified
+candidate.
+
 **Promotion** (the owner, or the Claude-run release process): `node scripts/release/promote-runtime-pin.mjs --runtime
 <rt> --version <v> --lock <package-lock.json from the console>` rewrites the mechanical pin sources (runtime-pins.ts,
 runtime-checksums.json, the image package.json / lock, the previous-pin snapshot, the adapter pin constant, the dev

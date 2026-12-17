@@ -1088,8 +1088,13 @@ export class RemoteOpsAgent {
         signal: abort.signal,
         progress: this.#progress(emit),
       });
+      // #28, as in #verifyCapabilities: an `ops.cancel` answered `succeeded` promises a `cancelled` op. The verifier
+      // honours the signal only while it stages the candidate; a cancel that lands later (self-test, adapter probe,
+      // cleanup) leaves the report complete. It is still delivered, but the op ends `cancelled`, as its cancel said.
+      const cancelled = abort.signal.aborted;
       emit({
-        state: 'succeeded',
+        state: cancelled ? 'cancelled' : 'succeeded',
+        ...(cancelled ? { reason: 'cancelled' } : {}),
         detail: `${op.runtime} ${op.version}: ${report.passed ? 'automatable checks passed' : 'a required check failed'}`,
         runtimeVerify: report,
       });

@@ -13,6 +13,10 @@ Release tooling reads the notes of a release from its section here (falling back
   its replay-protection state, was refused `not_running` and the operation then ran to completion ("Cancel did
   nothing"). The operation's abort controller now exists from the moment the command is accepted: the cancel is
   answered `succeeded` and the operation ends `cancelled` without starting. (#27)
+- Worker: a runtime verification (`runtime.verify`) cancelled after its candidate was staged (during the self-test,
+  the adapter probe or the cleanup) was answered "cancelled" and still ended `succeeded`, so the master could record
+  the version as a verified candidate. Once the worker accepted the cancel, the operation now ends `cancelled`; the
+  complete report is still delivered. Same rule as the capability verification. (#28)
 - Linux worker: every CAPABILITIES message (the Sandbox card's status and the sandbox readiness) waited for the
   container engine (`docker info`, 15 s timeout, plus an image check per enabled runtime, the status asking each
   runtime twice), so a slow or still-starting engine delayed the machine's first CAPABILITIES by up to 15 s per
