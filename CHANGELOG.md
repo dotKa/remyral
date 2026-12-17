@@ -14,6 +14,15 @@ Release tooling reads the notes of a release from its section here (falling back
   nothing"). The operation's abort controller now exists from the moment the command is accepted: the cancel is
   answered `succeeded` and the operation ends `cancelled` without starting. (#27)
 
+### Security
+
+- The Pi 1.6.0 rollback pin (the previous pin, kept installable as the one allowed downgrade) now installs
+  `cross-spawn` 7.1.2, `minimatch` 11.0.10 and `semver` 7.8.6 instead of 7.0.6, 11.0.3 and 7.8.5 (GHSA-ghv9-86vm-4v8m,
+  critical; GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f, GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4,
+  GHSA-hqmv-qgp3-jx75, GHSA-rfgr-cjwv-66j6, moderate), the versions the current Pi 1.8.0 install already uses. A
+  rollback to Pi 1.6.0 gets them from the next worker release; a machine that still has a Pi 1.6.0 install keeps the
+  old versions until Pi 1.6.0 is reinstalled on it.
+
 ## [0.10.1] - 2026-12-17
 
 ### Fixed

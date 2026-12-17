@@ -73,6 +73,12 @@ which `pnpm security:pins` checks and a bot cannot do.
    it is reinstalled); resolves made without the lock (catalog candidates, unverified installs of a newer version) do
    not apply it. Drop the entry at the next pin bump that no longer needs it (`promote-runtime-pin.mjs` keeps the
    image `package.json`'s other fields).
+   **Previous-pin snapshots** (`infra/worker/runtimes/<rt>/previous/`, the one allowed downgrade) are installed by the
+   worker too and get the same fix: copy the snapshot's lock next to a scratch `package.json` with the pinned version
+   and the `overrides`, regenerate only the lock the same way, copy it back and regenerate the worker's install set.
+   The snapshot has no `package.json`, so record the overrides in `docs/compat/<rt>.md`. The SBOM / OSV gate scans only
+   the image locks, so advisories in a snapshot show up as GitHub Dependabot alerts on that lock; triage them with the
+   same SLA.
 3. `pnpm verify`, `pnpm security:sbom && pnpm security:scan`, owner review, deploy through the normal signed
    release path (never by hand on the host).
 4. Record the incident in the audit log / CHANGELOG; remove the exclude entry at the next routine update.
@@ -99,3 +105,5 @@ package set is installed on workers any more.
 - Sign the SBOM `manifest.json` with the release key and reference its hash from the control-plane release record.
 - Move the Node base images from Debian 12 (bookworm) to Debian 13 (trixie): removes most of the 152 unfixed
   Debian 12 advisories reported today (needs a full image + worker installer re-test).
+- Scan the previous-pin snapshots (`infra/worker/runtimes/<rt>/previous/package-lock.json`) in the SBOM / OSV gate too,
+  so an advisory in a rollback lock fails CI instead of surfacing only as a Dependabot alert.
