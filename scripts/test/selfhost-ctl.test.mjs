@@ -274,6 +274,11 @@ describe('install.sh', { timeout: 120_000 }, () => {
     expect(traefik).toContain('certResolver: le');
     expect(traefik).toContain('email: "ops@example.com"');
     expect(traefik).toContain('Label(`com.docker.compose.project`,`remyral-prod`)');
+    // The compose routers set tls=true, which hides the entry point's resolver: a file router must carry it.
+    const acme = readFileSync(join(box.data, 'proxy/dynamic/acme.yml'), 'utf8');
+    expect(acme).toContain('certResolver: le');
+    expect(acme).toContain('Host(`remyral.example.com`)');
+    expect(acme).toContain('- main: "remyral.example.com"');
     expect(readFileSync(join(box.data, 'trust/keys'), 'utf8').trim()).toBe(vendor.pub);
     expect(readFileSync(join(box.bin, 'remyral-ctl'))).toEqual(
       readFileSync(join(releases, '1.1.0', 'remyral-ctl')),
@@ -461,6 +466,7 @@ describe('install.sh', { timeout: 120_000 }, () => {
     expect(r.code).toBe(0);
     const traefik = readFileSync(join(box.data, 'proxy/traefik.yml'), 'utf8');
     expect(traefik).not.toContain('certResolver');
+    expect(existsSync(join(box.data, 'proxy/dynamic/acme.yml'))).toBe(false);
     expect(traefik).toContain('- "10.0.0.0/8"');
     expect(readFileSync(join(box.data, 'proxy/dynamic/tls.yml'), 'utf8')).toContain(
       '/etc/traefik/certs/server.crt',
