@@ -6,6 +6,13 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Fixed
+
+- Worker: a runtime verification (`runtime.verify`) cancelled after its candidate was staged (during the self-test,
+  the adapter probe or the cleanup) was answered "cancelled" and still ended `succeeded`, so the master could record
+  the version as a verified candidate. Once the worker accepted the cancel, the operation now ends `cancelled`; the
+  complete report is still delivered. Same rule as the capability verification. (#28)
+
 ## [0.10.1] - 2026-12-17
 
 ### Fixed
