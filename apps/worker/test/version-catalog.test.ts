@@ -494,6 +494,108 @@ describe('APPLY_VERSION_CATALOG in the running daemon', { timeout: 60_000 }, () 
       }
     },
   );
+
+  // #30: on Linux the CAPABILITIES sandbox status and sandbox readiness asked the engine (`docker info`, 15 s
+  // timeout) once plus once per enabled runtime, every time they were built. A fake `docker` whose `info` answers
+  // only when released: the first CAPABILITIES goes out at once with the engine "checking", and is re-sent with the
+  // real answer (here: unreachable) once `info` answers.
+  it.runIf(process.platform === 'linux')(
+    'the first CAPABILITIES does not wait for `docker info` (Linux sandbox status)',
+    async () => {
+      const dir = await tempDir();
+      const bin = join(dir, 'bin');
+      await mkdir(bin, { recursive: true });
+      const release = join(dir, 'engine-answers');
+      await writeFile(
+        join(bin, 'docker'),
+        `#!/bin/sh\nif [ "$1" = info ]; then\n  while [ ! -f '${release}' ]; do sleep 0.05; done\nfi\nexit 1\n`,
+        { mode: 0o755 },
+      );
+      vi.stubEnv('PATH', `${bin}:${process.env.PATH ?? ''}`);
+      await mkdir(join(dir, 'work'), { recursive: true });
+      await chmod(join(dir, 'work'), 0o700);
+      const configPath = join(dir, 'config.json');
+      await writeFile(
+        configPath,
+        JSON.stringify({
+          masterUrl: 'ws://127.0.0.1:3000/v1/worker',
+          workspaceRoot: join(dir, 'work'),
+          dataDir: join(dir, 'data'),
+        }),
+        { mode: 0o600 },
+      );
+      const transport = new MemoryTransport();
+      const signals = new ManualSignals();
+      let daemon: WorkerDaemon | undefined;
+      const running = runWorker({
+        ops: nodeOps(),
+        host: pathHost(),
+        signals,
+        transport,
+        logSink: () => undefined,
+        configPath,
+        capabilities: (maxParallelJobs) =>
+          Promise.resolve({ runtimes: [], sandboxProfiles: [], maxParallelJobs, tools: [] }),
+        onStarted: (d) => {
+          daemon = d;
+        },
+      });
+      try {
+        await vi.waitFor(() => {
+          expect(daemon).toBeDefined();
+        }, START);
+        let seq = 0;
+        const master = (type: string, payload: unknown, control = false) =>
+          MasterToWorker.parse({
+            protocolVersion: '1.0',
+            type,
+            messageId: randomUUID(),
+            seq: control ? 0 : ++seq,
+            ts: '2026-10-26T00:00:00.000Z',
+            correlationId: 'c-1',
+            workerId: 'w-1',
+            payload,
+          });
+        transport.emit({ kind: 'connected', enrolled: false });
+        transport.emit({
+          kind: 'message',
+          message: master('ENROLL_APPROVED', { workerId: 'w-1', approvedAt: '2026-10-26T00:00:01.000Z' }),
+        });
+        transport.emit({
+          kind: 'message',
+          message: master(
+            'SESSION_ESTABLISHED',
+            { negotiatedVersion: '1.0', sessionExpiresAt: '2026-10-26T01:00:00.000Z', resumeFromSeq: 0 },
+            true,
+          ),
+        });
+        const caps = () =>
+          transport.sent.filter(
+            (m): m is Extract<WorkerToMaster, { type: 'CAPABILITIES' }> => m.type === 'CAPABILITIES',
+          );
+        const engineCheck = (i: number) =>
+          caps()
+            .at(i)
+            ?.payload.sandboxStatus?.checks.find((c) => c.id === 'container_engine');
+        // `info` has not answered (and will not until released): CAPABILITIES goes out anyway, the engine "checking".
+        await vi.waitFor(() => {
+          expect(caps().length).toBeGreaterThan(0);
+        }, START);
+        expect(engineCheck(0)).toMatchObject({ status: 'warning', code: 'engine_checking' });
+        expect(caps()[0]?.payload.sandboxProfiles).not.toContain('container');
+        // Once the engine answers, CAPABILITIES is re-sent with its answer.
+        await writeFile(release, '');
+        await vi.waitFor(() => {
+          expect(engineCheck(-1)).toMatchObject({ status: 'failed', code: 'engine_unavailable' });
+        }, START);
+      } finally {
+        await writeFile(release, '');
+        vi.unstubAllEnvs();
+        signals.trigger();
+        await running;
+      }
+    },
+  );
 });
 
 describe('owner upgrade of a tool: the asset must be the fixed template, the download its checksum', () => {

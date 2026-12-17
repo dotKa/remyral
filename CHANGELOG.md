@@ -6,6 +6,16 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux worker: every CAPABILITIES message (the Sandbox card's status and the sandbox readiness) waited for the
+  container engine (`docker info`, 15 s timeout, plus an image check per enabled runtime, the status asking each
+  runtime twice), so a slow or still-starting engine delayed the machine's first CAPABILITIES by up to 15 s per
+  check. CAPABILITIES now carry the last answer (or "checking the container engine") at once, one background check
+  runs at a time, and CAPABILITIES are re-sent when the answer changes; a sandbox Prepare makes it ask again. Job
+  admission still waits for the real check. Off Linux the container engine is no longer asked for the status at
+  all. (#30)
+
 ## [0.10.1] - 2026-12-17
 
 ### Fixed

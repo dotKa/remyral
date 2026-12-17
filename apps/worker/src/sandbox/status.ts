@@ -8,6 +8,7 @@ import type {
   SandboxStatusReport,
 } from '@remyral/protocol';
 import { helperName } from '../update/layout.js';
+import type { ContainerCheck } from './container-snapshot.js';
 import type { SandboxRunners } from './factory.js';
 import type { ProfileCapability } from './policy.js';
 import { hostFallback } from './host/fallback.js';
@@ -37,9 +38,16 @@ export interface SandboxStatusInputs {
   readonly now?: Date;
   /** Tests: free bytes of the workspace root. */
   readonly freeBytes?: number | null;
+  /**
+   * #30: the container answers to use (CAPABILITIES: `ContainerCheckSnapshot`, `null` = still checking); default the
+   * runner's own check. Asked only on Linux (ADR-0007).
+   */
+  readonly containerCheck?: ContainerCheck;
 }
 
 const MIN_FREE = 2 * 1024 ** 3;
+/** #30: the container engine has not answered yet (a snapshot without an answer). */
+const CONTAINER_CHECKING_DETAIL = 'checking the container engine; this updates when it answers';
 
 /** p19-unconfined-parallel: the concurrency note of a profile without isolation when the machine setting is on. */
 const PARALLEL_NOTE =
@@ -213,10 +221,21 @@ export async function buildSandboxStatus(i: SandboxStatusInputs): Promise<Sandbo
   } else {
     checks.push(check('bubblewrap', 'not_applicable'));
   }
-  // Container engine / images (Linux only by ADR-0007).
-  const engine = await r.container.check();
+  // Container engine / images (Linux only by ADR-0007): the engine once, then each enabled runtime's image once.
+  const containerCheck = i.containerCheck ?? ((rt?: RuntimeKind) => r.container.check(rt));
+  const engine = platform === 'linux' ? await containerCheck() : null;
+  const byRuntime = new Map<RuntimeKind, ProfileCapability | null>();
+  if (engine !== null) for (const rt of i.enabledRuntimes) byRuntime.set(rt, await containerCheck(rt));
+  // An answer still missing (snapshot): the engine is being checked; CAPABILITIES are re-sent when it answers.
+  const checking = platform === 'linux' && (engine === null || [...byRuntime.values()].includes(null));
   if (platform !== 'linux') {
     checks.push(check('container_engine', 'not_applicable'));
+    checks.push(check('container_rootless', 'not_applicable'));
+    checks.push(check('container_images', 'not_applicable'));
+  } else if (engine === null || checking) {
+    checks.push(
+      check('container_engine', 'warning', { code: 'engine_checking', detail: CONTAINER_CHECKING_DETAIL }),
+    );
     checks.push(check('container_rootless', 'not_applicable'));
     checks.push(check('container_images', 'not_applicable'));
   } else if (!engine.ready && engine.reasonCode === 'engine_unavailable') {
@@ -245,8 +264,8 @@ export async function buildSandboxStatus(i: SandboxStatusInputs): Promise<Sandbo
     checks.push(check('container_rootless', 'ok'));
     const missing: string[] = [];
     for (const rt of i.enabledRuntimes) {
-      const c = await r.container.check(rt);
-      if (!c.ready && c.reasonCode === 'image_unavailable') missing.push(rt);
+      const c = byRuntime.get(rt);
+      if (c?.ready === false && c.reasonCode === 'image_unavailable') missing.push(rt);
     }
     checks.push(
       missing.length === 0 && engine.ready
@@ -368,11 +387,21 @@ export async function buildSandboxStatus(i: SandboxStatusInputs): Promise<Sandbo
       fix: 'none',
       checks: ['container_engine', 'container_rootless', 'container_images'],
     });
+  } else if (engine === null || checking) {
+    profiles.push({
+      profile: 'container',
+      ready: false,
+      code: 'engine_checking',
+      reason: CONTAINER_CHECKING_DETAIL,
+      fix: 'none',
+      checks: ['container_engine', 'container_rootless', 'container_images'],
+    });
   } else {
     const ready: RuntimeKind[] = [];
     let first: ProfileCapability | undefined;
     for (const rt of i.enabledRuntimes) {
-      const c = await r.container.check(rt);
+      const c = byRuntime.get(rt);
+      if (c === undefined || c === null) continue;
       if (c.ready) ready.push(rt);
       else first ??= c;
     }
