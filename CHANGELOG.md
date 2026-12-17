@@ -38,6 +38,11 @@ Release tooling reads the notes of a release from its section here (falling back
   GHSA-hqmv-qgp3-jx75, GHSA-rfgr-cjwv-66j6, moderate), the versions the current Pi 1.8.0 install already uses. A
   rollback to Pi 1.6.0 gets them from the next worker release; a machine that still has a Pi 1.6.0 install keeps the
   old versions until Pi 1.6.0 is reinstalled on it.
+- Worker: an `ops.cancel` for a runtime install that had already activated the new version was answered `succeeded`
+  although it could no longer change anything; the install then ended `succeeded` and the console showed a cancel
+  that had no effect. From the activation step on the cancel is now refused (`not_running`, "can no longer be
+  cancelled") and the install still ends `succeeded`. A cancel that lands before activation, also after the last
+  download, still cancels the install. (#48)
 
 ## [0.10.1] - 2026-12-17
 

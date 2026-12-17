@@ -89,6 +89,12 @@ demand; a `modified` install is not used (diagnostics problem `runtime.install_m
 reinstall). Free space ≥ 1 GiB is required. Removing or repairing the active version is refused while a job of
 that runtime runs (`runtime_in_use`); an upgrade leaves the previous version in place.
 
+**Cancel.** `ops.cancel` stops a `runtime.install` up to its activation step: the downloads and the stage honour the
+signal, and the installer checks it once more right before it moves the stage into place, so a cancel accepted
+until then ends the op `cancelled` with nothing activated. From the `activate` step on (also the re-activation of an
+intact install, and the runtime probe after it) the new version is active and the install cannot be undone, so the
+worker refuses the cancel (`not_running`, detail "can no longer be cancelled") and the op ends `succeeded` (#48).
+
 **Use.** The registry prefers: a binary named in the local config, then the managed install, then PATH. Claude
 Code gets the managed CLI as `pathToClaudeCodeExecutable` (in the single-file release bundle no SDK platform
 package exists, so this is how Claude Code becomes runnable). After an install / removal the registry is rebuilt,

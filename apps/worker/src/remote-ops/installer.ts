@@ -146,6 +146,16 @@ function entryFile(l: Launch): string {
   return l.args[0] ?? l.file;
 }
 
+/**
+ * #48: the point of no return of an install. A cancel that arrived before it (also after the last download, which no
+ * later step checks) stops the install here; from the `activate` step on it can no longer be cancelled, and the
+ * remote-ops agent refuses a cancel once it sees that step.
+ */
+function activating(opts: { progress: Progress; signal?: AbortSignal | undefined }): void {
+  if (opts.signal?.aborted === true) throw new InstallError('cancelled', 'cancelled');
+  opts.progress('activate');
+}
+
 export class RuntimeInstaller {
   readonly #o: RuntimeInstallerOptions;
   readonly #root: string;
@@ -443,6 +453,7 @@ export class RuntimeInstaller {
       throw new InstallRefusal('busy', `${runtime} is being changed by another command`);
     // p16-runtime-updates: switching back to an intact install (the pin after an unverified version) needs no download.
     if (decision.action !== 'reinstall' && this.#intactInstall(runtime, version)) {
+      activating(opts);
       await this.#activate(runtime, version);
       return { action: decision.action, version };
     }
@@ -478,7 +489,7 @@ export class RuntimeInstaller {
         }
         if (staged === null)
           throw new InstallError('entry_missing', `${runtime} executable not found in the install`);
-        opts.progress('activate');
+        activating(opts);
         // Replace an existing install of the same version (repair) only after the new one is complete.
         const old = existsSync(finalDir)
           ? join(rtDir, `.staging-old-${randomBytes(4).toString('hex')}`)
@@ -735,7 +746,10 @@ ${r.stderr}`)
       this.#intactInstall(runtime, version) &&
       (source.lock === undefined || source.lock.sha256 === existing.unverified.lockSha256)
     ) {
-      if (state.active !== version) await this.#activate(runtime, version);
+      if (state.active !== version) {
+        activating(opts);
+        await this.#activate(runtime, version);
+      }
       return { action, version, lockSha256: existing.unverified.lockSha256 };
     }
     await this.#needDisk();
@@ -752,7 +766,7 @@ ${r.stderr}`)
       let staged: Staged;
       try {
         staged = await this.#stage(runtime, version, source, stage, scratch, scripts, opts);
-        opts.progress('activate');
+        activating(opts);
         const old = existsSync(finalDir)
           ? join(rtDir, `.staging-old-${randomBytes(4).toString('hex')}`)
           : null;

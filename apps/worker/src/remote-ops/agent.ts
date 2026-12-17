@@ -277,6 +277,11 @@ interface Tracked {
   last: OpsUpdatePayload | null;
   finishedAt: number | null;
   abort: AbortController | null;
+  /**
+   * #48: set once the operation can no longer be cancelled (a runtime install from its activation step on): an
+   * `ops.cancel` is then refused with this detail instead of being answered `succeeded` and having no effect.
+   */
+  tooLate: string | null;
 }
 
 export class RemoteOpsAgent {
@@ -356,6 +361,7 @@ export class RemoteOpsAgent {
       last: null,
       finishedAt: null,
       abort: null,
+      tooLate: null,
     };
     this.#commands.set(commandId, t);
     return (u) => {
@@ -614,10 +620,19 @@ export class RemoteOpsAgent {
       }
       case 'ops.cancel': {
         const t = this.#commands.get(op.target);
-        const cancelled =
-          this.#d.login.cancel(op.target) ||
-          (t?.abort !== null && t?.abort !== undefined && t.finishedAt === null && (t.abort.abort(), true));
-        emit(cancelled ? { state: 'succeeded' } : { state: 'refused', reason: 'not_running' });
+        if (this.#d.login.cancel(op.target)) {
+          emit({ state: 'succeeded' });
+          return;
+        }
+        const live = t !== undefined && t.abort !== null && t.finishedAt === null;
+        // #48: past its point of no return the target runs to its end; say so rather than accept a cancel that does
+        // nothing. `not_running`: there is nothing left that a cancel could stop.
+        if (live && t.tooLate !== null) {
+          emit({ state: 'refused', reason: 'not_running', detail: t.tooLate });
+          return;
+        }
+        if (live) t.abort?.abort();
+        emit(live ? { state: 'succeeded' } : { state: 'refused', reason: 'not_running' });
         return;
       }
       case 'service.restart': {
@@ -1127,7 +1142,17 @@ export class RemoteOpsAgent {
     }
     const { t, abort } = this.#controller(commandId);
     emit({ state: 'accepted' });
-    const progress = this.#progress(emit);
+    const report = this.#progress(emit);
+    // #48: from the installer's `activate` step on the new version is (being) made active and the install cannot be
+    // undone, so later cancels are refused; the op ends `succeeded` (or `failed`), never `cancelled`.
+    const tooLate = () => {
+      if (t !== undefined)
+        t.tooLate = `${runtime} ${version} is already being activated; the install can no longer be cancelled`;
+    };
+    const progress = (step: string, done?: number, total?: number) => {
+      if (step === 'activate') tooLate();
+      report(step, done, total);
+    };
     try {
       // p16-runtime-updates: a version outside the pinned set only with an unverified source (owner policy).
       const u =
@@ -1138,6 +1163,7 @@ export class RemoteOpsAgent {
               progress,
             });
       const r = u ?? (await this.#d.installer.install(runtime, version, { signal: abort.signal, progress }));
+      tooLate(); // also when the version was already installed or active (no `activate` step)
       const probe = await this.#d
         .restartRuntime(runtime)
         .catch(() => ({ ok: false, detail: 'probe failed' }));

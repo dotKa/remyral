@@ -189,6 +189,30 @@ describe.skipIf(isWindows)('npm runtime install from a local fixture registry', 
     expect(await readdir(join(dataDir, 'runtimes', 'codex')).catch(() => [])).toEqual([]);
   });
 
+  // #48: the activation step is where a runtime install stops being cancellable. A cancel that lands after the last
+  // download but before the stage is moved into place still cancels: nothing becomes active, nothing is left behind.
+  it('a cancel that lands after the downloads but before activation cancels the install', async () => {
+    const fx = codexFixture('9.1.0', host);
+    const reg = await serve(fx.files);
+    const { i, dataDir } = await installer(codexManifest({ '9.1.0': fx.packages }, '9.1.0'), reg.base);
+    const abort = new AbortController();
+    const steps: string[] = [];
+    const err = await i
+      .install('codex', '9.1.0', {
+        signal: abort.signal,
+        progress: (s, done, total) => {
+          steps.push(s);
+          if (s === 'download' && total !== undefined && done === total) abort.abort();
+        },
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InstallError);
+    expect((err as InstallError).reason).toBe('cancelled');
+    expect(steps).not.toContain('activate');
+    expect(i.launch('codex')).toBeNull();
+    expect(await readdir(join(dataDir, 'runtimes', 'codex')).catch(() => [])).toEqual([]);
+  });
+
   it('refuses a wrong checksum in the install set', async () => {
     const fx = codexFixture('9.1.0', host);
     const reg = await serve(fx.files);
