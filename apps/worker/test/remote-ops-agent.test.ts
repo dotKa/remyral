@@ -14,6 +14,7 @@ import {
 } from '@remyral/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { RemoteOpsAgent, type RemoteOpsDeps } from '../src/remote-ops/agent.js';
+import { InstallError } from '../src/remote-ops/fetch.js';
 import { RuntimeInstaller } from '../src/remote-ops/installer.js';
 import { LoginManager } from '../src/remote-ops/login.js';
 import { FileLog, tailLog } from '../src/remote-ops/logs.js';
@@ -624,6 +625,129 @@ describe('remote-ops agent: code.images.prepare (p14-code-images)', () => {
 
 // #27: `onCommand` persists the replay state (an atomic file write) before the operation creates its abort
 // controller, and the daemon runs every OPS_COMMAND in the background, so an `ops.cancel` can arrive in between.
+// #48: a runtime install cannot be undone once the installer activates the new version, so an `ops.cancel` from that
+// step on is refused (`not_running`, with a detail) instead of being answered `succeeded` and then ignored. Before
+// activation it still cancels the install.
+describe('remote-ops agent: ops.cancel for a runtime install around activation (#48)', () => {
+  const op = { kind: 'runtime.install' as const, runtime: 'codex' as const, version: '9.1.0' };
+
+  async function installAgent(
+    install: RuntimeInstaller['install'],
+    k: ReturnType<typeof key>,
+    overrides: Partial<RemoteOpsDeps> = {},
+  ) {
+    const installer = await RuntimeInstaller.open({
+      ops: nodeOps(),
+      dataDir: await tempDir('ro-install-'),
+      manifest: { schema: 1, runtimes: {} },
+      host: hostPlatform(),
+      nodePath: process.execPath,
+      logger: createLogger({ sink: () => undefined }),
+    });
+    vi.spyOn(installer, 'install').mockImplementation(install);
+    return agent({ installer, ...overrides }, [k.lease]);
+  }
+
+  it('a cancel that lands before activation cancels the install', async () => {
+    const k = key();
+    let inInstall!: () => void;
+    const entered = new Promise<void>((r) => {
+      inInstall = r;
+    });
+    const { a, sent } = await installAgent(
+      (_rt, _v, opts) =>
+        new Promise((_resolve, reject) => {
+          opts.progress('download', 0, 1);
+          opts.signal?.addEventListener('abort', () => {
+            reject(new InstallError('cancelled', 'cancelled'));
+          });
+          inInstall();
+        }),
+      k,
+    );
+    const target = command(op, k);
+    const running = a.onCommand(WORKER, target);
+    await entered;
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    await running;
+    expect(sent.filter((u) => u.kind === 'ops.cancel').at(-1)).toMatchObject({ state: 'succeeded' });
+    expect(sent.filter((u) => u.commandId === target.commandId).at(-1)).toMatchObject({
+      state: 'cancelled',
+      reason: 'cancelled',
+    });
+  });
+
+  it('a cancel that lands after activation is refused with a reason; the install ends succeeded', async () => {
+    const k = key();
+    let inActivation!: () => void;
+    const activating = new Promise<void>((r) => {
+      inActivation = r;
+    });
+    let finish!: () => void;
+    const finished = new Promise<void>((r) => {
+      finish = r;
+    });
+    let signal: AbortSignal | undefined;
+    const { a, sent } = await installAgent(async (_rt, version, opts) => {
+      signal = opts.signal;
+      opts.progress('activate');
+      inActivation();
+      await finished;
+      return { action: 'install', version };
+    }, k);
+    const target = command(op, k);
+    const running = a.onCommand(WORKER, target);
+    await activating;
+    const cancel = command({ kind: 'ops.cancel', target: target.commandId }, k);
+    await a.onCommand(WORKER, cancel);
+    finish();
+    await running;
+    expect(sent.filter((u) => u.commandId === cancel.commandId)).toEqual([
+      expect.objectContaining({
+        state: 'refused',
+        reason: 'not_running',
+        detail: expect.stringContaining('activated') as unknown,
+      }),
+    ]);
+    expect(signal?.aborted).toBe(false);
+    expect(sent.filter((u) => u.commandId === target.commandId).at(-1)).toMatchObject({ state: 'succeeded' });
+  });
+
+  it('a cancel while the re-activated runtime is probed (no download, no activate step) is refused too', async () => {
+    const k = key();
+    let inProbe!: () => void;
+    const probing = new Promise<void>((r) => {
+      inProbe = r;
+    });
+    let finish!: () => void;
+    const finished = new Promise<void>((r) => {
+      finish = r;
+    });
+    const { a, sent } = await installAgent(
+      (_rt, version) => Promise.resolve({ action: 'downgrade', version }),
+      k,
+      {
+        restartRuntime: async () => {
+          inProbe();
+          await finished;
+          return { ok: true };
+        },
+      },
+    );
+    const target = command(op, k);
+    const running = a.onCommand(WORKER, target);
+    await probing;
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    finish();
+    await running;
+    expect(sent.filter((u) => u.kind === 'ops.cancel').at(-1)).toMatchObject({
+      state: 'refused',
+      reason: 'not_running',
+    });
+    expect(sent.filter((u) => u.commandId === target.commandId).at(-1)).toMatchObject({ state: 'succeeded' });
+  });
+});
+
 describe('remote-ops agent: ops.cancel for an accepted operation that has not started (#27)', () => {
   /** File ops whose next write is held until `release()`; every later write goes through. */
   function heldOps() {
