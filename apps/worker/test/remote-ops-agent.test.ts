@@ -20,7 +20,7 @@ import { FileLog, tailLog } from '../src/remote-ops/logs.js';
 import { hostPlatform } from '../src/remote-ops/manifest.js';
 import { runProcess } from '../src/remote-ops/process.js';
 import { detectService } from '../src/remote-ops/service-control.js';
-import { nodeOps, tempDir } from './helpers.js';
+import { nodeOps, patchOps, tempDir } from './helpers.js';
 
 const WORKER = 'w-1';
 
@@ -619,5 +619,126 @@ describe('remote-ops agent: code.images.prepare (p14-code-images)', () => {
     );
     await off.a.onCommand(WORKER, command(op, k));
     expect(off.sent).toEqual([expect.objectContaining({ state: 'refused', reason: 'disabled_locally' })]);
+  });
+});
+
+// #27: `onCommand` persists the replay state (an atomic file write) before the operation creates its abort
+// controller, and the daemon runs every OPS_COMMAND in the background, so an `ops.cancel` can arrive in between.
+describe('remote-ops agent: ops.cancel for an accepted operation that has not started (#27)', () => {
+  /** File ops whose next write is held until `release()`; every later write goes through. */
+  function heldOps() {
+    let release: () => void = () => undefined;
+    let gate: Promise<void> | null = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const base = nodeOps();
+    const ops = patchOps(
+      {
+        writeNew: async (path, data, mode) => {
+          const g = gate;
+          gate = null;
+          if (g !== null) await g;
+          return base.writeNew(path, data, mode);
+        },
+      },
+      base,
+    );
+    return {
+      ops,
+      release: () => {
+        release();
+      },
+    };
+  }
+  const verifyOp = {
+    kind: 'runtime.verify' as const,
+    runtime: 'codex' as const,
+    version: '1.0.0',
+    source: { package: '@openai/codex', packageVersion: '1.0.0', integrity: `sha512-${'A'.repeat(86)}==` },
+  };
+
+  it('a cancel that lands while the accepted target persists its replay state ends the target cancelled; it never starts', async () => {
+    const k = key();
+    const held = heldOps();
+    const verifyRuntime = vi.fn(() => Promise.reject(new Error('must not start')));
+    const { a, sent } = await agent({ ops: held.ops, verifyRuntime }, [k.lease]);
+    const target = command(verifyOp, k);
+    const running = a.onCommand(WORKER, target);
+    const cancel = command({ kind: 'ops.cancel', target: target.commandId }, k);
+    await a.onCommand(WORKER, cancel);
+    expect(sent.filter((u) => u.commandId === cancel.commandId)).toEqual([
+      expect.objectContaining({ state: 'succeeded' }),
+    ]);
+    held.release();
+    await running;
+    expect(verifyRuntime).not.toHaveBeenCalled();
+    expect(sent.filter((u) => u.commandId === target.commandId)).toEqual([
+      expect.objectContaining({ state: 'cancelled', reason: 'cancelled' }),
+    ]);
+
+    // A replayed cancel stays ignored (no answer at all); a second cancel finds nothing running.
+    sent.length = 0;
+    await a.onCommand(WORKER, cancel);
+    expect(sent).toEqual([]);
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    expect(sent).toEqual([expect.objectContaining({ state: 'refused', reason: 'not_running' })]);
+
+    // After a reconnect the target's last update is re-sent: still `cancelled`.
+    sent.length = 0;
+    a.onSessionEstablished();
+    await Promise.resolve();
+    expect(sent.find((u) => u.commandId === target.commandId)).toMatchObject({ state: 'cancelled' });
+  });
+
+  it('a duplicate cancel in the same window is answered succeeded too, and the target ends cancelled once', async () => {
+    const k = key();
+    const held = heldOps();
+    const prepare = vi.fn(() => Promise.reject(new Error('must not start')));
+    const { a, sent } = await agent({ ops: held.ops, codeImages: { prepare } }, [k.lease]);
+    const target = command({ kind: 'code.images.prepare' }, k);
+    const running = a.onCommand(WORKER, target);
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    held.release();
+    await running;
+    expect(prepare).not.toHaveBeenCalled();
+    expect(sent.filter((u) => u.kind === 'ops.cancel').map((u) => u.state)).toEqual([
+      'succeeded',
+      'succeeded',
+    ]);
+    expect(sent.filter((u) => u.commandId === target.commandId).map((u) => u.state)).toEqual(['cancelled']);
+  });
+
+  it('a cancel after the target finished is still refused not_running, and the result stands', async () => {
+    const k = key();
+    const report = { ready: true, images: [] };
+    const { a, sent } = await agent(
+      { codeImages: { prepare: () => Promise.resolve({ state: 'succeeded', report, detail: 'built' }) } },
+      [k.lease],
+    );
+    const target = command({ kind: 'code.images.prepare' }, k);
+    await a.onCommand(WORKER, target);
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    expect(sent.filter((u) => u.commandId === target.commandId).map((u) => u.state)).toEqual([
+      'accepted',
+      'succeeded',
+    ]);
+    expect(sent.at(-1)).toMatchObject({ kind: 'ops.cancel', state: 'refused', reason: 'not_running' });
+  });
+
+  it('a cancel for an accepted operation that cannot be cancelled is still refused not_running', async () => {
+    const k = key();
+    const held = heldOps();
+    const { a, sent, restart } = await agent({ ops: held.ops }, [k.lease]);
+    const target = command({ kind: 'service.restart', drain: false, drainTimeoutSec: 0 }, k);
+    const running = a.onCommand(WORKER, target);
+    await a.onCommand(WORKER, command({ kind: 'ops.cancel', target: target.commandId }, k));
+    held.release();
+    await running;
+    expect(sent.find((u) => u.kind === 'ops.cancel')).toMatchObject({
+      state: 'refused',
+      reason: 'not_running',
+    });
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 });
