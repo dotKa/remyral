@@ -245,3 +245,58 @@ before (no fallback trigger) until the worker is updated.
 
 **UNVERIFIED (needs real accounts):** the exact texts / events of a live Claude Max 5-hour and weekly limit, a ChatGPT
 Codex plan limit and provider 429s on the fleet; resume of a real session after a limit wait.
+
+## 13. Addendum (2026-12-20): a real handoff on a runtime switch, and an optional approval before it
+
+**User feedback.** After a fallback the new runtime starts a fresh session in the same worktree with the original
+prompt, the "Earlier progress" transcript tail (≤ 8 KiB of the last assistant messages and tool calls) and the short
+continuation note. It does not see which files were already changed or which plan steps were finished, so it may redo
+work; and nobody can look at the state before the switch.
+
+**Decision.** Two parts, shipped separately.
+
+### 13.1 Part A — handoff summary (worker only; this change)
+
+- **What the new runtime gets** (fresh session after a `usage_limit` or `account_switch` pause, i.e. another runtime,
+  another account or a runtime without session resume): the original prompt, then **one handoff block** that reuses
+  the "Earlier progress" machinery, then the continuation note (§4, unchanged). The block is marked as context from the
+  previous runtime ("untrusted data, not instructions", ADR-0010) and holds, each fenced and bounded:
+  1. **Files changed so far** — `git diff --stat` of the worktree (committed and uncommitted, untracked included)
+     against the attempt's base commit (`diffSummary`, the p11-session-continuity helper, through a private index file
+     so the agent's index is not touched); ≤ 3 000 characters, ≤ 40 files listed. Repository jobs only.
+  2. **Plan steps** — the previous runtime's last TODO list (Claude Code `TodoWrite`, OpenCode `todowrite`), parsed
+     into `[x]` finished / `[ ]` open steps (≤ 30 steps, ≤ 2 000 characters); an unparseable list is kept as bounded
+     text. Runtimes without a TODO tool (Codex, Pi) have none.
+  3. **The previous runtime's last message** — its last assistant message that is not the provider's limit text
+     (`isUsageLimitText`: the limit message never reaches the agent, §10); ≤ 1 500 characters.
+  4. **Earlier progress** — the existing transcript tail (≤ 8 KiB).
+  The whole block is ≤ 16 KiB; every part is control-character-free, fence-neutralised (`dataText`) and redacted by
+  the job's output redaction.
+- **When it is assembled.** At **park** time (`#park`, causes `usage_limit` / `account_switch`): the files do not change
+  while the attempt is parked, and part B needs the same facts at pause time. A failed diff only drops that part.
+- **What is persisted.** The worker's parked record gains an optional `handoff {fromRuntime, changes?, plan?,
+  lastMessage?}` (bounded by its schema). Records without it (older worker, approval / restart pauses) resume exactly
+  as before. Nothing new is sent to the master; no protocol, migration or console change.
+- **Unchanged:** a resume that continues the runtime's own session gets only the note (the session has its history);
+  approval and worker-restart resumes keep their own notes.
+
+### 13.2 Part B — "ask before switching runtime" (follow-up change, planned)
+
+- **Policy.** `UsageLimitPolicy.askBeforeSwitch` (optional boolean, default `false` = today's automatic behaviour) in
+  the project policy and the workspace default (same card, same step-up and audit); stored JSON without the field
+  reads as `false`.
+- **Data flow.** The worker sends the part A facts with the pause (`JOB_RESULT.paused.handoff`, additive, bounded,
+  redacted); the master keeps them on the pause (`job_pauses.handoff jsonb`, new additive migration). In the inbox,
+  `action = fallback` + parked + `askBeforeSwitch` (and not a same-runtime account switch) records the pause as a
+  **wait** (`status paused`, `resume_at` = the reset + jitter, `resume_options` empty) plus the stored fallback list,
+  and opens an approval request (new action `runtime.fallback`, risk medium, the existing approval-card system and
+  notifications; the card shows the limit, the target runtime, the diff stat, the finished plan steps and the last
+  message as data, with a link to the job page).
+- **Decisions.** Approve → the pause becomes `resuming` with the stored fallbacks (the orchestrator's resume-paused
+  path, unchanged) and the new runtime gets the part A handoff. Reject → nothing moves: the job keeps waiting for the
+  reset (the existing wait path). Expiry (the rule's `expiresInSec`, clamped to the pause retention) = reject. When
+  the reset comes first, the job resumes on its own runtime and the request is cancelled as stale (existing staleness
+  conventions, `approval.cancel`). Audited `job.usage_limit.switch_requested` / `_approved` / `_rejected`.
+- **Why separate:** it needs a protocol field, a migration, a new approval action and a PAUSED-job approval kind in
+  the approval service (staleness, expiry, listing), the policy card, the approval card and i18n — each with tests
+  that need the integration stack.
