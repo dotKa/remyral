@@ -46,8 +46,27 @@ function limitedScript(prompts: string[], who: string): FakeScript {
       ];
     }
     return [
+      {
+        kind: 'emit',
+        event: {
+          kind: 'tool_call',
+          callId: 'todo-1',
+          toolName: 'todowrite',
+          inputSummary: JSON.stringify({
+            todos: [
+              { content: 'Write the first half', status: 'completed' },
+              { content: 'Write the second half', status: 'pending' },
+            ],
+          }),
+        },
+      },
+      { kind: 'emit', event: { kind: 'tool_result', callId: 'todo-1', ok: true, outputSummary: 'ok' } },
       { kind: 'emit', event: { kind: 'message', role: 'assistant', text: 'half way there' } },
       { kind: 'write-file', path: 'progress.txt', content: 'first half' },
+      {
+        kind: 'emit',
+        event: { kind: 'message', role: 'assistant', text: "You've hit your limit · resets 3pm" },
+      },
       {
         kind: 'crash',
         code: 'provider_usage_limit',
@@ -232,6 +251,13 @@ describe('p11-usage-limit-fallback: worker parks on a usage limit', { timeout: 6
     expect(await readFile(join(wsPath, 'progress.txt'), 'utf8')).toBe('first half');
     const rec = await new ParkedStore(t.root).load(msg.jobId);
     expect(rec).toMatchObject({ cause: 'usage_limit', approvalId: null, runtime: 'codex', mode: 'session' });
+    // p11-usage-limit-fallback §13.1: the handoff facts are kept with the parked attempt (redacted, bounded).
+    expect(rec?.handoff).toMatchObject({
+      fromRuntime: 'codex',
+      plan: '[x] Write the first half\n[ ] Write the second half',
+      lastMessage: 'half way there',
+    });
+    expect(rec?.handoff?.changes).toMatch(/progress\.txt/);
   });
 
   it('without the flag (older master / policy fail): released as before, no paused report', async () => {
@@ -253,6 +279,8 @@ describe('p11-usage-limit-fallback: worker parks on a usage limit', { timeout: 6
     expect(prompt).toContain('This run stopped because the Codex usage limit was reached');
     expect(prompt).toContain('The limit has reset');
     expect(prompt).not.toContain('build the feature');
+    // Its own session has the history: no handoff block.
+    expect(prompt).not.toContain('Handoff from the previous runtime');
     const wsPath = join(t.root, 'jobs', msg.jobId, msg.payload.attemptId);
     expect(t.codex.resumedParked[0]).toMatchObject({
       attemptId: msg.payload.attemptId,
@@ -273,6 +301,19 @@ describe('p11-usage-limit-fallback: worker parks on a usage limit', { timeout: 6
     expect(prompt).toContain('Earlier progress');
     expect(prompt).toContain('half way there');
     expect(prompt).toContain('It continues now with Pi, in the same workspace');
+    // p11-usage-limit-fallback §13.1: the handoff — files changed so far, plan steps, the last real message.
+    expect(prompt).toContain('Handoff from the previous runtime of this same job (Codex)');
+    expect(prompt).toMatch(/<remyral-handoff-changes>\n[^<]*progress\.txt[^<]*<\/remyral-handoff-changes>/);
+    expect(prompt).toContain(
+      '<remyral-handoff-plan>\n[x] Write the first half\n[ ] Write the second half\n</remyral-handoff-plan>',
+    );
+    expect(prompt).toContain('<remyral-handoff-summary>\nhalf way there\n</remyral-handoff-summary>');
+    expect(prompt.indexOf('build the feature')).toBeLessThan(
+      prompt.indexOf('Handoff from the previous runtime'),
+    );
+    expect(prompt.indexOf('Handoff from the previous runtime')).toBeLessThan(
+      prompt.indexOf('It continues now with Pi'),
+    );
     // The fresh Pi session was started in the kept worktree of the same attempt.
     const wsPath = join(t.root, 'jobs', msg.jobId, msg.payload.attemptId);
     const last = t.contexts.at(-1);

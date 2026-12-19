@@ -1,3 +1,4 @@
+import { isUsageLimitText } from '@remyral/agent-adapters';
 import {
   type AgentEvent,
   type AssignedResume,
@@ -220,10 +221,24 @@ export function earlierProgress(summary: string): string {
 export class TranscriptTail {
   readonly #lines: string[] = [];
   #chars = 0;
+  #todos: string | undefined;
+  #lastMessage: string | undefined;
 
   constructor(private readonly maxChars = MAX_TRANSCRIPT_CHARS) {}
 
   push(event: AgentEvent): void {
+    // p11-usage-limit-fallback §13.1: the last TODO list and the last real assistant message (handoff facts). The
+    // provider's limit text is never kept as the message (it must not reach the next runtime, §10).
+    if (event.kind === 'tool_call' && /^todo_?write$/i.test(event.toolName)) {
+      this.#todos = event.inputSummary.slice(0, 4_000);
+    } else if (
+      event.kind === 'message' &&
+      event.role === 'assistant' &&
+      event.text.trim() !== '' &&
+      !isUsageLimitText(event.text)
+    ) {
+      this.#lastMessage = event.text.slice(0, 4_000);
+    }
     let line: string | null = null;
     if (event.kind === 'message' && event.role === 'assistant') line = `assistant: ${event.text}`;
     else if (event.kind === 'tool_call') line = `tool ${event.toolName}: ${event.inputSummary}`;
@@ -240,5 +255,15 @@ export class TranscriptTail {
 
   text(): string {
     return this.#lines.join('\n');
+  }
+
+  /** The input of the run's last TODO tool call (Claude Code `TodoWrite`, OpenCode `todowrite`), if any. */
+  todos(): string | undefined {
+    return this.#todos;
+  }
+
+  /** The run's last assistant message that is not a provider usage-limit text, if any. */
+  lastMessage(): string | undefined {
+    return this.#lastMessage;
   }
 }
