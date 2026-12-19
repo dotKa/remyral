@@ -4,7 +4,7 @@
 -- the pause to the stored fallback options. The worker's handoff (changes, plan steps, last message) is kept with the
 -- pause for the approval card. Additive only: older code ignores the new columns and never opens such a request.
 
-CREATE FUNCTION pg_temp.widen_check(t text, c text, col text, extra text[]) RETURNS void
+CREATE FUNCTION pg_temp.widen_check_0225(t text, c text, col text, extra text[]) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
   def text;
@@ -30,7 +30,7 @@ BEGIN
 END
 $$;
 
-SELECT pg_temp.widen_check('approval_requests', 'approval_requests_action_check', 'action', ARRAY['runtime.fallback']);
+SELECT pg_temp.widen_check_0225('approval_requests', 'approval_requests_action_check', 'action', ARRAY['runtime.fallback']);
 
 -- The pause of a usage limit:
 --   handoff            what the stopped runtime left (JOB_RESULT.paused.handoff; validated and bounded by the master)
