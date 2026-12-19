@@ -25,36 +25,40 @@ Model: **master yönetimli birleştirme, tek PR** (ADR-0041).
      en sona.
 4. **Çakışma varsa:** birleştirme durur; bir **çözüm işi** (ajan, koordinatörle aynı kurallar) iki tarafın değişikliğini,
    çakışma işaretlerini ve iki görevin tanımını görür, **sadece çakışan dosyaları** düzeltir. Sonra birleştirme devam eder.
-   Varsayılan en fazla 3 tur; olmazsa iş **"insan gerekiyor"** durumunda durur.
-5. **Testler:** her şey birleşince projenin test komutu (Project → Deploy → Verification) ya da `package.json`'daki
-   build/lint/test çalışır. Kırılırsa 1 **düzeltme işi** (varsayılan); yine kırıksa "insan gerekiyor".
+   Varsayılan en fazla 3 tur; olmazsa entegrasyon **Sana ihtiyaç var** durumunda durur.
+5. **Testler:** her şey birleşince projenin test komutu (Projeler → proje → **Deploy** → **Doğrulama ve sağlık** →
+   **Test komutu**) ya da, yoksa, `package.json`'daki build/lint/test çalışır. Kırılırsa 1 **düzeltme işi**
+   (varsayılan); yine kırıksa **Sana ihtiyaç var**.
 6. **Tek PR:** GitHub'da `int/…` → `main` PR'ı açılır; açıklamada hangi görevler, hangi ajan/runtime/makine, çakışma
    kaydı ve test sonucu yazar. GitHub'sız (düz git) repolarda PR yok; aynı korumalı merge kullanılır.
-7. **Merge:** işin sayfasındaki **Integration** panelinde "Changes panelinden merge iste" bağlantısı var → onay +
-   authenticator kodu → merge. (GitHub'da PR'ı oradan da merge edebilirsin; dal koruma kuralların geçerli.) Merge
+7. **Merge:** işin sayfasındaki **Entegrasyon** paneli, birleştirmenin istendiği işi gösterir: o işin **Değişiklikler**
+   sekmesinde **Birleştirme iste** → onay + authenticator kodu → merge. (GitHub'da PR'ı oradan da merge edebilirsin; dal koruma kuralların geçerli.) Merge
    olunca alt işler de otomatik "onaylandı" olur (onaylayan sen olarak).
 
 ## Workflow'larda
 Repo'lu bir workflow'da **integrator** adımı artık ajan olarak çalışmaz; master yukarıdaki boru hattını çalıştırır. Adım
 "merge bekliyor" durumunda kalır, merge olunca workflow biter.
 
-## Ayarlar (Projects → proje → Repository → Integration)
-- **Mode:** Master-managed integration — one PR (varsayılan) / Off (eski davranış: her işin kendi PR'ı, integrator ajan).
-- **Merge order:** Dependency order (varsayılan, görev veriliş sırası) / Completion order (bitiş sırası).
-- **Max conflict-resolution rounds:** 0–10 (varsayılan 3).
-- **Max fix rounds:** 0–5 (varsayılan 1).
+## Ayarlar (Projeler → proje → Depo → Birleştirme hattı)
+- **Birleştirme modu:** *Master yönetir — tek pull request* (varsayılan) / *Kapalı — her iş kendi branch’inde kalır*
+  (eski davranış: her işin kendi PR'ı, integrator ajan).
+- **Birleştirme sırası:** *Bağımlılık sırası* (varsayılan, görev veriliş sırası) / *Bitiş sırası*.
+- **En çok çakışma çözme turu:** 0–10 (varsayılan 3).
+- **En çok düzeltme turu:** 0–5 (varsayılan 1).
 Değiştirmek admin + authenticator kodu ister, denetim kaydına düşer.
 
 ## Panelde ne görürsün?
-İşin sayfasında (ve workflow çalıştırma sayfasında) **Integration** paneli: durum (Merging / Resolving a conflict /
-Running tests / Fixing tests / Ready for review / Merged / Needs a human …), `int/… → main`, PR linki, dalların sırası ve
-durumu (merged / conflict / resolved), çakışan dosyalar, çözüm işi linki, test sonucu, uyarılar, kayıt. **Cancel** (iptal)
-ve "insan gerekiyor" durumunda **Retry** (tur sayaçlarını sıfırlayıp devam eder).
+İşin sayfasında (ve workflow çalıştırma sayfasında) **Entegrasyon** paneli: durum (*Branch’ler birleşiyor* / *Çakışma
+çözülüyor* / *Testler çalışıyor* / *Testler düzeltiliyor* / *PR açılıyor* / *İncelemeye hazır* / *Birleştirildi* / *Sana
+ihtiyaç var* …), `int/… → main`, PR linki, dalların sırası ve durumu (*Birleşti* / *Çakışma* / *Çözüldü*), çakışan
+dosyalar, çözüm işi linki, test sonucu, uyarılar, kayıt. **Entegrasyonu iptal et** ve *Sana ihtiyaç var* durumunda
+**Entegrasyonu yeniden dene** (tur sayaçlarını sıfırlayıp devam eder).
 
 ## Hangi runtime alt iş açabilir?
-- **Claude Code:** evet. **Codex:** evet (yeni). **Pi:** evet (yeni).
-- **OpenCode:** hayır — iş sandbox'ı OpenCode'un araç sunucusuna bağlanmasına izin vermiyor (gerekçe ve yapılması gerekenler
-  tasarım notunda §10). Koordinatör olarak Claude Code / Codex / Pi kullan.
+**Claude Code, Codex, Pi ve OpenCode**'un hepsi alt iş açabilir; hangisi olursa olsun koordinatör olabilir. OpenCode alt
+iş araçlarını kendi başlattığı yerel bir araç sunucusu üzerinden alır
+([ADR-0045](../../adr/0045-opencode-subtask-tools-file-relay.md)); bu, OpenCode kendi programıyla çalıştığında olur, bir
+sarmalayıcı komutla (wrapper) çalıştığında olmaz.
 
 ## Güvenlik
 - Hiçbir şey otomatik merge olmaz; merge her zaman senin onayın.
@@ -63,9 +67,10 @@ ve "insan gerekiyor" durumunda **Retry** (tur sayaçlarını sıfırlayıp devam
 - Her işin sonucu uzak repo'da bağımsız doğrulanır (worker'ın sözüne güvenilmez).
 
 ## Deneme
-GitHub bağlı bir repo projesinde: proje politikasında **Sub-jobs** açık, delegation runtimes'ta **codex**
-işaretli. Claude Code ile şunu başlat: "İki parçaya böl: (1) `src/` altında API, (2) `docs/` altında dokümantasyon;
-ikincisini Codex yapsın, her alt işe `paths` ver." → Integration panelinde akışı izle → GitHub'da **tek PR** → Changes
-panelinden merge iste → onayla. Güncel master ve worker sürümü gerekir.
+GitHub bağlı bir repo projesinde: projenin **Politika** sekmesinde, **Alt işler** bölümünde *Ajanlar bir işin
+parçalarını başka ajan işlerine devredebilir* açık, **Devir runtime’ları** listesinde **codex** işaretli. Claude Code ile şunu başlat: "İki parçaya böl: (1) `src/` altında API, (2) `docs/` altında dokümantasyon;
+ikincisini Codex yapsın, her alt işe `paths` ver." → Entegrasyon panelinde akışı izle → GitHub'da **tek PR** →
+Değişiklikler sekmesinden **Birleştirme iste** → onayla. Güncel master ve worker sürümü gerekir.
 
-Kaynak: `docs/design/p11-merge-pipeline.md`, `docs/adr/0041-master-managed-integration.md`.
+Kaynak: [docs/design/p11-merge-pipeline.md](../../design/p11-merge-pipeline.md),
+[docs/adr/0041-master-managed-integration.md](../../adr/0041-master-managed-integration.md).

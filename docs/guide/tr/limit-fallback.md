@@ -21,29 +21,35 @@ Artık (yeni master + yeni worker sürümüyle):
    denir.
 3. **Ya da fallback'le devam** — limit daha uzun sürecekse (ya da politika "hemen fallback" ise) iş, projenin
    **sıralı fallback listesindeki** runtime'la **aynı çalışma alanında** devam eder (ör. Claude Code aboneliği →
-   Codex aboneliği → OpenCode + seçili model). İş sayfasında "**usage limit on Claude Code; continued on Codex in the
-   same workspace**" yazar; denetim kaydına (audit) düşer.
+   Codex aboneliği → OpenCode + seçili model). Runtime'ın aynı makinede başka bir hesabı varsa önce o hesap denenir.
+   İşin geçmişinde neden durduğu yazar (ör. "…; continuing on a fallback runtime in the same workspace"); geçiş
+   denetim kaydına (audit) düşer.
 4. **Ücretli fallback ancak izinle** — API anahtarıyla çalışan (token başı ücretli) bir fallback, proje açıkça
-   "**Allow paid fallbacks**" demedikçe **hiç kullanılmaz**. Politika kartında her fallback için "iş başına yaklaşık
+   "**Ücretli API anahtarları (hesaplar ve yedekler için; token başına ücret)**" ayarını açmadıkça **hiç
+   kullanılmaz**. Politika kartında her fallback için "iş başına yaklaşık
    maliyet" (son 30 günün API-anahtarı işlerinden) gösterilir. Bütçeler (budgets) fallback'te de geçerli: bütçesi
    dolmuş bir runtime'a geçilmez, iş bekler.
 5. **Zamanlayıcı limiti biliyor** — bir makinenin login'i (ya da bir API anahtarı / tek bir model) limitteyse yeni
-   işler oraya gönderilmez; kuyrukta "**usage limit until 15:00**" görünür, projede fallback varsa ona gider.
-   Makine kartında "**Codex: usage limit reached — resets at …**" yazar.
+   işler oraya gönderilmez; kuyrukta işin kullanım limitini beklediği görünür, projede fallback varsa ona gider.
+   Makine kartında "**Codex limitte, … sıfırlanır**" yazar.
 6. **Tek bildirim** — limite takılan her iş için değil, **her limit için bir bildirim** ("Claude Code 5-hour usage
-   limit reached on build-01 — resets at 15:00; 3 iş bekliyor"), limit açılınca da **bir bildirim** ("… has reset").
+   limit reached on build-01 (subscription login)"; ne zaman sıfırlanacağı ve kaç işin beklediği / fallback'te devam
+   ettiği metinde), limit açılınca da **bir bildirim** ("Claude Code usage limit reset on …").
 7. **Chat asistanı** — motor limite takılırsa chat "**Claude Code reached its usage limit; it works again at …**"
    der. Ayarlardan bir **fallback motor** seçiliyse (ör. Codex) **aynı mesaj** orada cevaplanır, limit açılana kadar
    yeni mesajlar doğrudan oraya gider. Fallback yoksa chat ne zaman açılacağını söyler; yazdığın mesaj **kaybolmaz**.
 
 ## Nereden ayarlanır?
-- **Projeler → Policy → Usage limits** (proje yöneticisi, authenticator kodu ister): mod (Otomatik / Hep bekle /
-  Hemen fallback / Başarısız say), "şu kadar saat içinde açılacaksa bekle", sıralı fallback listesi (runtime +
-  isteğe bağlı model profili; aynı runtime'ın API-anahtarı profili de olur), "Allow paid fallbacks". Ayar
+- **Projeler → proje → Politika → Kullanım limitleri** (proje yöneticisi, authenticator kodu ister): **Bir iş kullanım
+  limitine ulaşınca** (*Otomatik — sıfırlanma yakınsa bekle, değilse yedeğe geç* / *Her zaman sıfırlanmayı bekle* /
+  *Hemen yedeğe geç (yalnız hiçbir yedek çalışamıyorsa bekle)* / *İşi başarısız say (eski davranış)*), **Şu kadar saat
+  içinde sıfırlanıyorsa bekle**, **Yedekler, sırasıyla** (runtime + isteğe bağlı model profili; aynı runtime'ın
+  API-anahtarı profili de olur), **Ücretli API anahtarları (hesaplar ve yedekler için; token başına ücret)**. Ayar
   yoksa **çalışma alanı varsayılanı** geçerli.
-- **Usage → Enforcement → Usage limits** (yönetici): şu an limitte olan login/hesap/anahtarlar ve çalışma alanı
-  varsayılanı.
-- **Settings → Chat → Fallback engine at a usage limit**: chat'in yedek motoru (aynı makinede).
+- **Kullanım → Limitler ve kotalar → Kullanım limitleri** (yönetici): şu an limitte olan login/hesap/anahtarlar
+  (sağlayıcı erken sıfırladıysa **Limiti kaldır**) ve çalışma alanı varsayılanı.
+- **Ayarlar → Sohbet → Kullanım limitinde yedek motor**: chat'in yedek motoru (aynı makinede). Makinede chat
+  runtime'ının birden fazla hesabı varsa **Limitte yedek hesap**, yedek motordan önce denenecek hesabı seçer.
 
 ## Kurulum notu
 - Master ile birlikte worker'lar da güncel olmalı (park etme, limit bilgisi ve sohbetteki tespit worker'dadır). Eski

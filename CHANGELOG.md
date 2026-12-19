@@ -11,8 +11,9 @@ Release tooling reads the notes of a release from its section here (falling back
 - Documentation: the first English end-user guides, under `docs/guide/en/`: installing the console as a phone app with
   push notifications (`mobile-app.md`), what a job does at a usage limit (`usage-limit-fallback.md`) and the
   master-managed merge of several agents' branches into one PR (`merging.md`). They follow the current console (its
-  English labels) where the Turkish originals had fallen behind; `docs/guide/README.md` lists them and says how to add
-  more translations.
+  English labels) where the Turkish originals had fallen behind, and the Turkish originals are corrected to match
+  (Turkish console labels; OpenCode can open sub-jobs; the Web Push key can be generated in Settings → Server settings);
+  `docs/guide/README.md` lists them and says how to add more translations.
 
 ### Fixed
 
