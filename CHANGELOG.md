@@ -6,6 +6,14 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: the first English end-user guides, under `docs/guide/en/`: installing the console as a phone app with
+  push notifications (`mobile-app.md`), what a job does at a usage limit (`usage-limit-fallback.md`) and the
+  master-managed merge of several agents' branches into one PR (`merging.md`). They follow the current console (its
+  English labels) where the Turkish originals had fallen behind; `docs/guide/README.md` lists them and says how to add
+  more translations.
+
 ### Fixed
 
 - Worker: an `ops.cancel` that reached the worker right after it accepted a cancellable remote operation (runtime

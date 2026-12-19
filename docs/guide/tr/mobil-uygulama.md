@@ -1,3 +1,5 @@
+English: [mobile-app.md](../en/mobile-app.md)
+
 # Remyral: telefona uygulama olarak yükleme ve anlık bildirimler (PWA)
 
 ## Ne bu?

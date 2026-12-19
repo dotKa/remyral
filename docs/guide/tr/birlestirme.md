@@ -1,3 +1,5 @@
+English: [merging.md](../en/merging.md)
+
 # Remyral: Birleştirme (birden fazla ajanın kodu → tek dal, tek PR)
 
 ## Ne bu?

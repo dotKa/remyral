@@ -1,3 +1,5 @@
+English: [usage-limit-fallback.md](../en/usage-limit-fallback.md)
+
 # Remyral: Kullanım limiti dolan iş artık düşmüyor — bekler ya da başka runtime'la devam eder
 
 ## Ne değişti?
