@@ -40,6 +40,24 @@ Now (with a current master and current workers):
    there, and new messages go straight to it until the limit resets. Without a fallback the chat says when it works
    again; the message you wrote is **not lost**.
 
+## Handoff when the runtime changes
+
+When a job continues in the same workspace on **another runtime** after a limit (or with another account of the same
+runtime, or on a runtime that cannot resume its session), the new runtime no longer gets only a short "continue"
+note. Its first prompt carries a **handoff** from the previous runtime:
+
+- **Files changed so far**: a `git diff --stat` of the workspace against the job's base commit (committed or not,
+  new files included; at most 40 files).
+- **Plan steps**: the previous runtime's last TODO list (Claude Code `TodoWrite`, OpenCode `todowrite`), finished
+  steps marked `[x]`, the rest `[ ]`. Runtimes without a TODO tool (Codex, Pi) have no plan here.
+- **Last message**: the previous runtime's last assistant message (the provider's limit message is never passed on).
+- **Earlier progress**: the recent messages and tool calls, as before.
+
+The handoff is bounded (16 KiB in all), secrets are masked, and it is given to the new runtime marked as context from
+the previous runtime: untrusted data, not instructions. The point is that the new runtime does not redo finished
+work. The same runtime resuming its own session (after the limit resets) does not get it; it already has its
+history. Nothing to configure; it comes with the new worker release.
+
 ## Where is it set?
 - **Projects → project → Policy → Usage limits** (project administrator; asks for a verification code): **When a job
   reaches a usage limit** (*Automatic — wait if the reset is near, otherwise switch to a fallback* / *Always wait for
