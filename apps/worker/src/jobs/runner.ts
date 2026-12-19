@@ -152,6 +152,7 @@ import {
 } from '../sandbox/attempt-git.js';
 import {
   fromRoot,
+  type HandoffFacts,
   ParkedStore,
   type ParkedRecord,
   relativeToRoot,
@@ -159,6 +160,7 @@ import {
   snapshotToRecord,
 } from './parked.js';
 import { continuationNote, earlierProgress, TranscriptTail } from './resume.js';
+import { handoffNote, planSteps } from './handoff.js';
 import {
   AttemptContinuity,
   checkpointIntact,
@@ -2529,6 +2531,39 @@ export class JobRunner {
   }
 
   /**
+   * p11-usage-limit-fallback §13.1: the handoff facts of a parked attempt — its changes against the base commit (through
+   * a private index file, so the agent's own index is untouched), its last TODO list and last assistant message. Every
+   * text is redacted and bounded; a part that cannot be read is left out (never fails the park).
+   */
+  async #handoffFacts(job: ActiveJob, wsPath: string, baseCommit: string | null): Promise<HandoffFacts> {
+    let changes: string | undefined;
+    const workspace = this.deps.workspace;
+    if (baseCommit !== null && workspace !== null && this.#continuity !== null) {
+      const idx = `${await this.#continuity.indexFile(job.jobId, job.attemptId)}.handoff`;
+      try {
+        changes = this.deps.redactor
+          .redact(await diffSummary({ git: workspace.git, cwd: wsPath }, idx, baseCommit))
+          .slice(0, 4000);
+      } catch (err) {
+        this.#log.info('the handoff diff could not be read; the handoff goes without it', {
+          jobId: job.jobId,
+          err: err instanceof Error ? err.message : String(err),
+        });
+      } finally {
+        await rm(idx, { force: true }).catch(() => undefined);
+      }
+    }
+    const plan = planSteps(job.transcript.todos());
+    const last = job.transcript.lastMessage();
+    return {
+      fromRuntime: job.spec.runtime,
+      ...(changes === undefined ? {} : { changes }),
+      ...(plan === undefined ? {} : { plan: this.deps.redactor.redact(plan).slice(0, 2500) }),
+      ...(last === undefined ? {} : { lastMessage: this.deps.redactor.redact(last).slice(0, 2000) }),
+    };
+  }
+
+  /**
    * p10-approval-pause: keeps the stopped attempt for a resume — parks the runtime session (when the adapter can)
    * and writes the parked record. On failure the job fails with `pause_failed` and is released normally.
    */
@@ -2591,6 +2626,11 @@ export class JobRunner {
               nativeResume: job.nativeResume,
               ...(session === null ? {} : { runtimeSessionId: session.runtimeSessionId }),
             };
+      // p11-usage-limit-fallback §13.1: what the next runtime (or a fresh session) is handed.
+      const handoff =
+        pause.cause === 'usage_limit' || pause.cause === 'account_switch'
+          ? await this.#handoffFacts(job, kept.ws.path, repoWs?.baseCommit ?? null)
+          : undefined;
       const record: ParkedRecord = {
         v: 1,
         jobId: job.jobId,
@@ -2630,6 +2670,7 @@ export class JobRunner {
         // p13-runtime-accounts: a resume with another account starts a fresh session (another config dir).
         ...(job.account === null ? {} : { account: job.account.id }),
         ...(restart === undefined ? {} : { restart }),
+        ...(handoff === undefined ? {} : { handoff }),
         reason: pause.reason.slice(0, 2000),
         retainUntil: pause.retainUntil,
         parkedAt: new Date().toISOString(),
@@ -5077,7 +5118,14 @@ export class JobRunner {
       r.record.restart,
       accountChanged(r.record, job),
     );
-    return resumed ? note : [prompt, earlierProgress(r.record.summary), note].join('\n\n');
+    if (resumed) return note;
+    // p11-usage-limit-fallback §13.1: a fresh session after a usage limit / account switch gets the handoff (changes,
+    // plan steps, last message, earlier progress); other resumes (and older records) the earlier progress as before.
+    const progress =
+      r.record.handoff === undefined
+        ? earlierProgress(r.record.summary)
+        : handoffNote(r.record.handoff, r.record.summary);
+    return [prompt, progress, note].join('\n\n');
   }
 
   /** p10-approval-pause: re-opens the kept worktree of a paused attempt (the record was checked at admission). */

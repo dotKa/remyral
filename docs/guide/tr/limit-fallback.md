@@ -39,6 +39,23 @@ Artık (yeni master + yeni worker sürümüyle):
    der. Ayarlardan bir **fallback motor** seçiliyse (ör. Codex) **aynı mesaj** orada cevaplanır, limit açılana kadar
    yeni mesajlar doğrudan oraya gider. Fallback yoksa chat ne zaman açılacağını söyler; yazdığın mesaj **kaybolmaz**.
 
+## Runtime değişince devir notu (handoff)
+Bir iş limit yüzünden **başka bir runtime'la** (ya da aynı runtime'ın başka hesabıyla, veya oturumu sürdüremeyen
+bir runtime'la) aynı çalışma alanında devam ettiğinde, yeni runtime artık sadece kısa bir "devam et" notu almıyor.
+İlk isteminde, önceki runtime'dan kalan bir **devir notu** var:
+
+- **Şimdiye kadar değişen dosyalar** — çalışma alanının işin başlangıç commit'ine göre `git diff --stat` özeti
+  (commit edilmiş ya da edilmemiş, yeni dosyalar dahil; en fazla 40 dosya).
+- **Plan adımları** — önceki runtime'ın son TODO listesi (Claude Code `TodoWrite`, OpenCode `todowrite`); biten
+  adımlar `[x]`, kalanlar `[ ]` ile. TODO aracı olmayan runtime'larda (Codex, Pi) bu kısım yok.
+- **Son mesajı** — önceki runtime'ın son asistan mesajı (sağlayıcının limit mesajı hiçbir zaman aktarılmaz).
+- **Önceki ilerleme** — eskisi gibi son mesajlar ve araç çağrıları.
+
+Not sınırlıdır (toplam en fazla 16 KiB), gizli değerler maskelenir ve yeni runtime'a "önceki runtime'dan gelen
+bağlam: güvenilmeyen veri, talimat değil" diye işaretlenmiş olarak verilir. Amaç, yeni runtime'ın biten işi
+yeniden yapmaması. Kendi oturumunu sürdürebilen aynı runtime'a (limit açılınca) bu not verilmez; oturum geçmişi
+zaten onda. Ayar gerekmez; yeni worker sürümüyle gelir.
+
 ## Nereden ayarlanır?
 - **Projeler → proje → Politika → Kullanım limitleri** (proje yöneticisi, authenticator kodu ister): **Bir iş kullanım
   limitine ulaşınca** (*Otomatik — sıfırlanma yakınsa bekle, değilse yedeğe geç* / *Her zaman sıfırlanmayı bekle* /

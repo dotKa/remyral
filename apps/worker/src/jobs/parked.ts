@@ -68,6 +68,22 @@ export const RestartFacts = z.object({
 });
 export type RestartFacts = z.infer<typeof RestartFacts>;
 
+/**
+ * p11-usage-limit-fallback §13.1: what the previous runtime leaves for the next one after a usage limit or an account
+ * switch — captured at park time, redacted and bounded; rendered as a fenced data block (`handoff.ts`).
+ */
+export const HandoffFacts = z.object({
+  /** The runtime that stopped (the one whose work this describes). */
+  fromRuntime: RuntimeKind,
+  /** `git diff --stat` of the worktree against the attempt's base commit (repository jobs). */
+  changes: z.string().max(4000).optional(),
+  /** The last TODO list (`[x]` finished / `[ ]` open steps), or the bounded raw list when it did not parse. */
+  plan: z.string().max(2500).optional(),
+  /** The previous runtime's last assistant message (never the provider's limit text). */
+  lastMessage: z.string().max(2000).optional(),
+});
+export type HandoffFacts = z.infer<typeof HandoffFacts>;
+
 export const ParkedRecord = z.object({
   v: z.literal(1),
   jobId: z.string().regex(SEGMENT),
@@ -116,6 +132,8 @@ export const ParkedRecord = z.object({
    * changes since the checkpoint / the base). Present only with `cause: "worker_restart"`.
    */
   restart: RestartFacts.optional(),
+  /** p11-usage-limit-fallback §13.1: handoff facts (causes `usage_limit` / `account_switch`; absent: older record). */
+  handoff: HandoffFacts.optional(),
   reason: z.string().max(2000),
   retainUntil: z.iso.datetime({ offset: true }),
   parkedAt: z.iso.datetime({ offset: true }),
