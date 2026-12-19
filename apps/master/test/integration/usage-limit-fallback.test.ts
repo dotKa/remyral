@@ -416,6 +416,8 @@ describeIntegration(
         allowPaidFallback: false,
         askBeforeSwitch: true,
       });
+      // Past the previous limit first: while codex is limited a new job is simply placed on pi from the start.
+      await advance(3600_000 + 120_000);
       state.limits = 1;
       const held = await c.submit(jobSpec({ prompt: 'held for the reset' }));
       await expect.poll(() => c.state(held), { timeout: T }).toBe('RETRY_WAIT');
