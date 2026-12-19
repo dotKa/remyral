@@ -8,6 +8,12 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Added
 
+- Documentation: the first English end-user guides, under `docs/guide/en/`: installing the console as a phone app with
+  push notifications (`mobile-app.md`), what a job does at a usage limit (`usage-limit-fallback.md`) and the
+  master-managed merge of several agents' branches into one PR (`merging.md`). They follow the current console (its
+  English labels) where the Turkish originals had fallen behind, and the Turkish originals are corrected to match
+  (Turkish console labels; OpenCode can open sub-jobs; the Web Push key can be generated in Settings → Server settings);
+  `docs/guide/README.md` lists them and says how to add more translations.
 - Worker: when a job continues after a usage limit on a fallback runtime (or with another account, or in a fresh
   session), the new runtime now gets a handoff from the previous one instead of only a short continuation note: the
   files changed so far (`git diff --stat` against the job's base commit), the plan steps of its last TODO list with

@@ -1,15 +1,30 @@
 # User guides
 
 The guides under [`tr/`](tr/) are end-user and operator guides for the Remyral console, written in **Turkish**. They
-describe what each screen does and how to set up a feature from the console. English operator documentation lives in
+describe what each screen does and how to set up a feature from the console. English translations of some of them are
+under [`en/`](en/) (see [English guides](#english-guides) below). English operator documentation lives in
 [`docs/ops/`](../ops/) (start with [selfhost-install.md](../ops/selfhost-install.md)); design notes and decision
 records are in [`docs/design/`](../design/) and [`docs/adr/`](../adr/README.md).
 
 The product links to some of these pages directly (for example the diagnostics screens link to anchors in
 `tr/tanilama.md`, and the release bundle ships `tr/kurulum.md` as `KURULUM.md`), so file names and `<a id="…">`
-anchors are stable. Translations are welcome; please keep the Turkish file names and anchors unchanged.
+anchors are stable.
 
-## Index
+Translations are welcome. An English translation goes under `en/` with a clear English file name (for example
+`en/mobile-app.md` for `tr/mobil-uygulama.md`); the Turkish file keeps its name and anchors, and gets a first line
+`English: [<name>.md](../en/<name>.md)`. Use the labels of the console's English language setting (the strings in
+`packages/i18n/src/en/`), and point links to guides that exist only in Turkish at the `tr/` file, marked "(Turkish)".
+Add the guide to the table below.
+
+## English guides
+
+| Area | Guide | Turkish original | Topic |
+| --- | --- | --- | --- |
+| Getting started | [mobile-app.md](en/mobile-app.md) | [mobil-uygulama.md](tr/mobil-uygulama.md) | Installing the console as a phone app (PWA) and push notifications |
+| Jobs and agents | [merging.md](en/merging.md) | [birlestirme.md](tr/birlestirme.md) | Master-managed integration: many agents, one branch, one PR |
+| Runtimes and cost | [usage-limit-fallback.md](en/usage-limit-fallback.md) | [limit-fallback.md](tr/limit-fallback.md) | Usage limits: wait or fall back to another runtime |
+
+## Index (Turkish guides)
 
 | Area | Guide (Turkish) | Topic |
 | --- | --- | --- |
