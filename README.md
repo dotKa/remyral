@@ -8,17 +8,21 @@
 <p align="center">
   <b>Self-hosted control plane for coding agents.</b><br>
   <a href="LICENSE">Apache-2.0</a> · <a href="docs/ops/selfhost-install.md">Self-hosting</a> ·
-  <a href="https://remyral.com">remyral.com</a>
+  <a href="https://remyral.com/en/">remyral.com</a>
 </p>
 
 # Remyral
+
+Hand Claude Code (or Codex, Pi, OpenCode) work from your phone or browser; it runs on whichever of your own machines is
+free, with that machine's own login. When a run hits a usage limit it waits for the reset or, if you allow it, carries
+on with another runtime. Nothing is merged or deployed until you have reviewed the pull request.
 
 Remyral is a self-hosted control plane for coding agents. You run one server with the web console and API; your own
 machines run a small worker service that connects **outbound** to it and executes jobs with Claude Code, Codex, Pi or
 OpenCode in scoped, sandboxed workspaces. The console schedules work across the fleet, keeps a durable job history, asks
 a person for approval before sensitive actions, and opens pull requests, deploys and reports from the results.
 
-Product site: [remyral.com](https://remyral.com) · contact: info@remyral.com. The project was previously called Remana /
+Product site: [remyral.com](https://remyral.com/en/) · contact: info@remyral.com. The project was previously called Remana /
 Remana Agent Cluster; some internal identifiers still carry that name.
 
 ## Screenshots
