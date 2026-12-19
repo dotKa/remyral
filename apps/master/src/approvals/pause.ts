@@ -113,6 +113,9 @@ export interface UsageLimitPauseFacts {
   readonly model?: string | null;
   readonly episodeId?: string;
   readonly action?: 'wait' | 'fallback';
+  /** §13.2: the "continue on another runtime?" question of this pause and how it ended. */
+  readonly switch?: 'asked' | 'approved' | 'rejected' | 'expired' | 'withdrawn' | 'not_applied';
+  readonly switchTo?: readonly string[];
 }
 
 export interface JobPauseView {
@@ -141,6 +144,13 @@ export interface JobPauseView {
   readonly blockedReason: string | null;
   readonly endedAt: Date | null;
   readonly endReason: string | null;
+  /** p11-usage-limit-fallback §13.2: the "continue on another runtime?" request of a usage-limit pause, if asked. */
+  readonly switchRequest: {
+    readonly id: string;
+    readonly status: string;
+    readonly expiresAt: Date;
+    readonly to: readonly string[];
+  } | null;
 }
 
 export interface JobPauseFacts {
@@ -1252,12 +1262,17 @@ export async function jobPauseFacts(db: Queryable, jobId: string, now: Date): Pr
       summary: string;
       worker_name: string | null;
       decided_by_username: string | null;
+      switch_request_id: string | null;
+      switch_status: string | null;
+      switch_expires_at: Date | null;
     }
   >(
     `SELECT ${PAUSE_COLUMNS}, COALESCE(r.action, p.cause) AS action, COALESCE(r.requested_action, '') AS requested_action,
             COALESCE(r.summary, '') AS summary, w.display_name AS worker_name,
-            u.username AS decided_by_username
+            u.username AS decided_by_username, p.switch_request_id, sr.status AS switch_status,
+            sr.expires_at AS switch_expires_at
        FROM job_pauses p LEFT JOIN approval_requests r ON r.id = p.request_id
+       LEFT JOIN approval_requests sr ON sr.id = p.switch_request_id
        LEFT JOIN workers w ON w.id = p.worker_id LEFT JOIN users u ON u.id = p.decided_by
       WHERE p.job_id = $1 ORDER BY p.requested_at DESC`,
     [jobId],
@@ -1303,6 +1318,19 @@ export async function jobPauseFacts(db: Queryable, jobId: string, now: Date): Pr
             blockedReason: latest.blocked_reason,
             endedAt: latest.ended_at,
             endReason: latest.end_reason,
+            switchRequest:
+              latest.switch_request_id === null ||
+              latest.switch_status === null ||
+              latest.switch_expires_at === null
+                ? null
+                : {
+                    id: latest.switch_request_id,
+                    status: latest.switch_status,
+                    expiresAt: latest.switch_expires_at,
+                    to: Array.isArray(latest.usage_limit?.switchTo)
+                      ? latest.usage_limit.switchTo.filter((x) => typeof x === 'string').slice(0, 8)
+                      : [],
+                  },
           },
     pausedMs,
     continueAvailable: eligible[0]?.ok === true,

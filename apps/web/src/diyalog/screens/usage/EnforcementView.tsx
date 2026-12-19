@@ -367,6 +367,15 @@ function UsageLimitsPanel(props: { readonly canEdit: boolean }): ReactNode {
               setDraft({ ...d, allowPaidFallback: v });
             }}
           />
+          {/* p11-usage-limit-fallback §13.2: a person approves a runtime switch first. */}
+          <DyCheck
+            label={pl.askSwitch}
+            hint={pl.askSwitchHint}
+            checked={d.askBeforeSwitch}
+            onChange={(v) => {
+              setDraft({ ...d, askBeforeSwitch: v });
+            }}
+          />
           {problem === null ? null : <DyNotice tone="amber">{problem}</DyNotice>}
           <DyApiError error={g.error} />
           <div>

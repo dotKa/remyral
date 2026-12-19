@@ -375,6 +375,10 @@ export default {
       'Hard rule: while off, added API key accounts are never picked automatically and no API key is used as a fallback (including a profile with a credential, or a machine whose runtime uses an API key). An account a person pinned to a job by hand is still used. Budgets still apply.',
     paidWarn:
       'Paid fallbacks cost money per job (see the estimates above). If you want a ceiling, set a budget on the runtime or the project.',
+    askSwitch: 'Ask before switching runtime',
+    askSwitchHint:
+      'When on, a job that hits a limit does not move to a fallback runtime at once: it waits for the reset and an approval card opens (the limit, the runtime it would continue on, the files changed so far, the finished plan steps, the previous runtime’s last message). Approve and it continues on the fallback in the same workspace; reject it, or let nobody decide, and it waits for the reset. When off (the default) the switch is automatic.',
+    askAllowed: ' A person approves before a job switches to another runtime.',
     save: 'Save policy',
   },
   advice: {

@@ -241,7 +241,13 @@ const JobDetailBody = z.object({
           store: z.string().nullable().optional(),
           model: z.string().nullable().optional(),
           action: z.enum(['wait', 'fallback']).optional(),
+          /** p11-usage-limit-fallback §13.2 (additive): the runtime switch question and its outcome. */
+          switch: z.enum(['asked', 'approved', 'rejected', 'expired', 'withdrawn', 'not_applied']).optional(),
         })
+        .nullable(),
+      /** §13.2 (additive): the open / decided "continue on another runtime?" request of this pause. */
+      switchRequest: z
+        .object({ id: z.string(), status: z.string(), expiresAt: z.string(), to: z.array(z.string()) })
         .nullable(),
       requestId: z.string(),
       action: z.string(),
@@ -376,6 +382,15 @@ export function detailJson(d: JobDetail): z.infer<typeof JobDetailBody> {
                     store: d.pause.usageLimit.store ?? null,
                     model: d.pause.usageLimit.model ?? null,
                     ...(d.pause.usageLimit.action === undefined ? {} : { action: d.pause.usageLimit.action }),
+                    ...(d.pause.usageLimit.switch === undefined ? {} : { switch: d.pause.usageLimit.switch }),
+                  },
+            switchRequest:
+              d.pause.switchRequest === null
+                ? null
+                : {
+                    ...d.pause.switchRequest,
+                    expiresAt: d.pause.switchRequest.expiresAt.toISOString(),
+                    to: [...d.pause.switchRequest.to],
                   },
             requestedAt: d.pause.requestedAt.toISOString(),
             pausedAt: iso(d.pause.pausedAt),

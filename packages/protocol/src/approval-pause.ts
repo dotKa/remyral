@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AttemptId, Epoch, Identifier, Text, Timestamp } from './common.js';
-import { UsageLimitResume } from './usage-limit.js';
+import { RuntimeHandoff, UsageLimitResume } from './usage-limit.js';
 import { WorkerRestartResume } from './continuity.js';
 
 /**
@@ -123,6 +123,11 @@ export const JobPausedReport = z
       .string()
       .regex(/^[A-Za-z0-9_.:-]{1,128}$/)
       .optional(),
+    /**
+     * p11-usage-limit-fallback §13 (additive in 1.0): what the stopped runtime leaves for the next one (usage-limit
+     * pauses; older workers send none). Older masters ignore it.
+     */
+    handoff: RuntimeHandoff.optional(),
   })
   .refine((r) => r.cause === 'usage_limit' || r.cause === 'account_switch' || r.approvalId !== undefined, {
     error: 'an approval pause names its approval',

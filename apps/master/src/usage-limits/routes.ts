@@ -30,7 +30,23 @@ const PolicyBody = z.object({
   maxWaitHours: z.number(),
   fallbacks: z.array(z.object({ runtime: z.string(), model: z.string().optional() })),
   allowPaidFallback: z.boolean(),
+  /** p11-usage-limit-fallback §13.2 (additive): a person approves a switch to another runtime first. */
+  askBeforeSwitch: z.boolean(),
 });
+
+/** The wire form of a policy (absent optional fields spelled out). */
+function policyJson(p: UsageLimitPolicy): z.infer<typeof PolicyBody> {
+  return {
+    mode: p.mode,
+    maxWaitHours: p.maxWaitHours,
+    fallbacks: p.fallbacks.map((f) => ({
+      runtime: f.runtime,
+      ...(f.model === undefined ? {} : { model: f.model }),
+    })),
+    allowPaidFallback: p.allowPaidFallback,
+    askBeforeSwitch: p.askBeforeSwitch === true,
+  };
+}
 
 const FallbackFacts = z.object({
   runtime: z.string(),
@@ -151,7 +167,7 @@ export function usageLimitRoutes(deps: {
       },
       async () => {
         const d = await loadDefaultPolicy(deps.pool);
-        return { policy: d.policy, updatedAt: d.updatedAt?.toISOString() ?? null };
+        return { policy: policyJson(d.policy), updatedAt: d.updatedAt?.toISOString() ?? null };
       },
     );
 
@@ -175,12 +191,8 @@ export function usageLimitRoutes(deps: {
       },
       async (request) =>
         mapped(async () => ({
-          policy: await saveDefaultPolicy(
-            deps.pool,
-            deps.audit,
-            request.body.policy,
-            actor(request),
-            deps.clock(),
+          policy: policyJson(
+            await saveDefaultPolicy(deps.pool, deps.audit, request.body.policy, actor(request), deps.clock()),
           ),
         })),
     );
@@ -305,15 +317,7 @@ async function projectView(
       estimate: await estimate(deps.pool, project, f.runtime, model, now),
     });
   }
-  const body = (p: UsageLimitPolicy): z.infer<typeof PolicyBody> => ({
-    mode: p.mode,
-    maxWaitHours: p.maxWaitHours,
-    fallbacks: p.fallbacks.map((f) => ({
-      runtime: f.runtime,
-      ...(f.model === undefined ? {} : { model: f.model }),
-    })),
-    allowPaidFallback: p.allowPaidFallback,
-  });
+  const body = policyJson;
   return {
     project,
     own: own.policy === null ? null : body(own.policy),

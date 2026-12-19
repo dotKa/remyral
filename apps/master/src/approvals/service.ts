@@ -3,8 +3,10 @@ import {
   APPROVAL_PAUSE_FEATURE,
   APPROVAL_WAIT_BACKSTOP_SEC,
   Identifier,
+  RuntimeHandoff,
   SafeCommandClaim,
 } from '@remyral/protocol';
+import { z } from 'zod';
 import {
   classifyCommand,
   isSafeCommandsMode,
@@ -197,6 +199,41 @@ export interface ApprovalRequestRecord {
   readonly pauseRequestedAt: Date | null;
   /** p10-approval-readable: the call's structured fields (null: older worker, gate request). Untrusted text. */
   readonly details: ApprovalDetails | null;
+  /**
+   * p11-usage-limit-fallback §13.2: the facts of a `runtime.fallback` request (null for every other action) — the limit,
+   * where the job would continue and the stopped runtime's handoff (worker text: untrusted, shown as text).
+   */
+  readonly runtimeSwitch: RuntimeSwitchFacts | null;
+}
+
+/** §13.2: what the console shows on a "continue on another runtime?" card. */
+export interface RuntimeSwitchFacts {
+  readonly limitedRuntime: string | null;
+  readonly resetAt: string | null;
+  readonly to: readonly string[];
+  readonly workerId: string;
+  readonly handoff: RuntimeHandoff | null;
+}
+
+const SwitchRow = z.object({
+  limitedRuntime: z.string().max(32).nullable().catch(null),
+  resetAt: z.string().max(64).nullable().catch(null),
+  to: z.array(z.string().max(64)).max(8).nullable().catch(null),
+  workerId: z.string().max(128),
+  handoff: z.unknown(),
+});
+
+function switchFacts(raw: unknown): RuntimeSwitchFacts | null {
+  const r = SwitchRow.safeParse(raw);
+  if (!r.success) return null;
+  const h = RuntimeHandoff.safeParse(r.data.handoff);
+  return {
+    limitedRuntime: r.data.limitedRuntime,
+    resetAt: r.data.resetAt,
+    to: r.data.to ?? [],
+    workerId: r.data.workerId,
+    handoff: h.success ? h.data : null,
+  };
 }
 
 export interface ApprovalDecisionRecord {
@@ -244,6 +281,29 @@ export interface GateDecisionHook {
   ): Promise<'default' | 'deferred'>;
 }
 
+/**
+ * p11-usage-limit-fallback §13.2: what happens when a "continue on another runtime?" request (`runtime.fallback`, opened
+ * by the master for a job parked by a usage limit) closes — approved, denied, expired or no longer applicable. Called
+ * inside the closing transaction (job row locked); the usage-limit service moves the pause. Never a worker message.
+ */
+export interface SwitchDecisionHook {
+  onSwitchRequestClosed(
+    tx: pg.PoolClient,
+    input: {
+      readonly requestId: string;
+      readonly jobId: string;
+      readonly status: 'approved' | 'denied' | 'expired' | 'cancelled';
+      readonly userId: string | null;
+      readonly reason: string | null;
+    },
+  ): Promise<void>;
+}
+
+/** §13.2: the outcome of opening a switch request (`deny`: the project's approval policy denies the action). */
+export type SwitchRequestOutcome =
+  | { readonly outcome: 'pending'; readonly requestId: string; readonly expiresAt: Date }
+  | { readonly outcome: 'deny' };
+
 export interface ApprovalServiceDeps {
   readonly pool: pg.Pool;
   readonly audit: AuditRecorder;
@@ -253,6 +313,8 @@ export interface ApprovalServiceDeps {
   readonly gateHook?: () => GateDecisionHook | null;
   /** p10-approval-pause: decisions and closures of requests whose job was paused (lazily resolved). */
   readonly pauseHook?: () => PauseDecisionHook | null;
+  /** p11-usage-limit-fallback §13.2: closures of runtime-switch requests (lazily resolved). */
+  readonly switchHook?: () => SwitchDecisionHook | null;
   /** p15-autonomy (ADR-0056): master approvals of "never ask" jobs that pass by the owner's policy (absent: none). */
   readonly securityPolicy?: SecurityPolicyReader;
 }
@@ -359,6 +421,8 @@ interface RequestRow {
 }
 
 interface ListedRow extends RequestRow {
+  /** §13.2: the pause facts of a `runtime.fallback` request (null otherwise). */
+  runtime_switch: unknown;
   project: string;
   job_state: JobState;
   approvals: number;
@@ -371,6 +435,9 @@ const REQUEST_COLUMNS = `r.id, r.job_id, r.attempt_id, r.epoch, r.approval_key, 
   r.decision_reason, r.stale_at, r.pause_after_at, r.pause_requested_at, r.fingerprint, r.details`;
 
 const LISTED_SELECT = `SELECT ${REQUEST_COLUMNS}, j.project, j.state AS job_state, u.username AS decided_by_username,
+    (SELECT jsonb_build_object('limitedRuntime', p.usage_limit->>'runtime', 'resetAt', p.usage_limit->>'resetAt',
+                               'to', p.usage_limit->'switchTo', 'workerId', p.worker_id, 'handoff', p.handoff)
+       FROM job_pauses p WHERE p.switch_request_id = r.id ORDER BY p.requested_at DESC LIMIT 1) AS runtime_switch,
     (SELECT count(*)::int FROM approval_decisions d WHERE d.request_id = r.id AND d.decision = 'approve') AS approvals
   FROM approval_requests r
   JOIN jobs j ON j.id = r.job_id
@@ -407,6 +474,7 @@ function toRecord(r: ListedRow): ApprovalRequestRecord {
     staleAt: r.stale_at,
     pauseRequestedAt: r.pause_requested_at,
     details: storedDetails(r.details),
+    runtimeSwitch: r.action === 'runtime.fallback' ? switchFacts(r.runtime_switch) : null,
   };
 }
 
@@ -495,6 +563,7 @@ export class ApprovalService {
   private readonly clock: () => Date;
   private readonly gateHook: () => GateDecisionHook | null;
   private readonly pauseHook: () => PauseDecisionHook | null;
+  private readonly switchHook: () => SwitchDecisionHook | null;
   private readonly securityPolicy: SecurityPolicyReader | undefined;
 
   constructor(deps: ApprovalServiceDeps) {
@@ -505,6 +574,7 @@ export class ApprovalService {
     this.clock = deps.clock ?? (() => new Date());
     this.gateHook = deps.gateHook ?? (() => null);
     this.pauseHook = deps.pauseHook ?? (() => null);
+    this.switchHook = deps.switchHook ?? (() => null);
   }
 
   // ------------------------------------------------------------------------------------------------
@@ -534,7 +604,9 @@ export class ApprovalService {
   }
 
   async #evaluate(input: EvaluateInput, opts: EvaluateOptions, outer: Tx | null): Promise<Evaluation> {
-    const action = classifyAction(input.action);
+    const classified = classifyAction(input.action);
+    // §13.2: only the master opens a runtime switch request (`openSwitchWithin`); reported, it is a dangerous tool.
+    const action: ApprovalAction = classified === 'runtime.fallback' ? 'runtime.dangerous_tool' : classified;
     const requestedAction = cleanText(input.action, 128) ?? action;
     const summary = cleanText(input.summary, MAX_SUMMARY) ?? '';
     const details = detailsToStore(input.details);
@@ -895,6 +967,169 @@ export class ApprovalService {
         metadata: {
           requestId: req.id,
           jobId,
+          action: req.action,
+          kind: req.kind,
+          epoch: req.epoch,
+          why: reason,
+        },
+      },
+      tx,
+    );
+    return true;
+  }
+
+  // ------------------------------------------------------------------------------------------------
+  // p11-usage-limit-fallback §13.2: runtime switch requests
+  // ------------------------------------------------------------------------------------------------
+
+  /**
+   * Opens the "continue on another runtime?" request of a job the usage-limit service just parked (PAUSED, same attempt
+   * and epoch), inside the caller's transaction. The request is an in-run request of the paused attempt (its job is
+   * paused for it from the start, so it applies while the job stays PAUSED under that epoch and goes stale when the
+   * attempt resumes or restarts); its closure goes to the {@link SwitchDecisionHook}, never to a worker. The project's
+   * approval policy layer applies (role, expiry, step-up; it may deny the action); the owner's autonomy never answers
+   * it (the project asked for a person). The expiry is clamped to `notAfter` (the pause retention). Audited
+   * `approval.request`; the notification producer is told as for any request.
+   */
+  async openSwitchWithin(
+    tx: Tx,
+    input: {
+      readonly jobId: string;
+      readonly attemptId: string;
+      readonly epoch: number;
+      readonly workerId: string;
+      readonly summary: string;
+      readonly notAfter: Date;
+    },
+  ): Promise<SwitchRequestOutcome> {
+    const action: ApprovalAction = 'runtime.fallback';
+    const now = this.clock();
+    const job = await this.loadJob(tx, input.jobId, 'SHARE');
+    if (
+      job?.state !== 'PAUSED' ||
+      job.current_attempt_id !== input.attemptId ||
+      job.lease_epoch !== input.epoch
+    ) {
+      throw new ApprovalContextError(input.jobId, 'the job is not paused under this attempt');
+    }
+    const project = await loadProjectPolicy(tx, job.project);
+    const rule = resolveRule(action, { project });
+    const auditBase = {
+      jobId: job.id,
+      action,
+      requestedAction: action,
+      kind: 'in_run',
+      policyVersion: rule.policyVersion,
+      sources: rule.sources.join(','),
+    };
+    if (rule.outcome !== 'require_approval') {
+      await this.audit.record(
+        {
+          actor: SYSTEM_ACTOR,
+          action: 'approval.evaluate',
+          target: `job:${job.id}`,
+          outcome: rule.outcome === 'allow' ? 'success' : 'denied',
+          metadata: { ...auditBase, outcome: rule.outcome },
+        },
+        tx,
+      );
+      // The floor never allows it; a project that denies the action keeps its jobs waiting for the reset.
+      return { outcome: 'deny' };
+    }
+    const summary = cleanText(input.summary, MAX_SUMMARY) ?? '';
+    const ruleExpiry = now.getTime() + rule.expiresInSec * 1000;
+    const expiresAt = new Date(
+      Math.max(now.getTime() + 60_000, Math.min(ruleExpiry, input.notAfter.getTime())),
+    );
+    const approvalKey = `runtime-fallback:${String(input.epoch)}`;
+    const inserted = await tx.query<{ id: string }>(
+      `INSERT INTO approval_requests
+         (job_id, attempt_id, epoch, approval_key, kind, action, requested_action, risk, summary,
+          requested_by_type, requested_by_id, worker_id, policy_version, approver_role, required_approvals,
+          step_up, status, created_at, expires_at, pause_requested_at, fingerprint)
+       VALUES ($1, $2, $3, $4, 'in_run', $5, $5, $6, $7, 'system', NULL, $8, $9, $10, $11, $12, 'pending', $13, $14,
+               $13, $15)
+       ON CONFLICT (job_id, attempt_id, approval_key) DO NOTHING
+       RETURNING id`,
+      [
+        job.id,
+        input.attemptId,
+        input.epoch,
+        approvalKey,
+        action,
+        rule.risk,
+        summary,
+        input.workerId,
+        rule.policyVersion,
+        rule.approverRole,
+        rule.requiredApprovals,
+        rule.stepUp,
+        now,
+        expiresAt,
+        approvalFingerprint(action, action, summary, undefined),
+      ],
+    );
+    let id = inserted.rows[0]?.id;
+    if (id === undefined) {
+      // A redelivered JOB_RESULT of the same pause: the request that was opened then.
+      const { rows } = await tx.query<{ id: string; status: string; expires_at: Date }>(
+        `SELECT id, status, expires_at FROM approval_requests
+          WHERE job_id = $1 AND attempt_id = $2 AND approval_key = $3`,
+        [job.id, input.attemptId, approvalKey],
+      );
+      const existing = rows[0];
+      if (existing === undefined) throw new Error('approval request conflict without a row');
+      id = existing.id;
+      return { outcome: 'pending', requestId: id, expiresAt: existing.expires_at };
+    }
+    await this.audit.record(
+      {
+        actor: SYSTEM_ACTOR,
+        action: 'approval.request',
+        target: `approval:${id}`,
+        outcome: 'success',
+        metadata: {
+          ...auditBase,
+          requestId: id,
+          risk: rule.risk,
+          approverRole: rule.approverRole,
+          requiredApprovals: rule.requiredApprovals,
+          stepUp: rule.stepUp,
+          expiresAt: expiresAt.toISOString(),
+        },
+      },
+      tx,
+    );
+    await tx.query('INSERT INTO outbox (topic, job_id, payload, created_at) VALUES ($1, NULL, $2, $3)', [
+      OUTBOX_TOPIC_APPROVAL_REQUESTED,
+      JSON.stringify({ requestId: id, jobId: job.id } satisfies ApprovalRequestedOutboxPayload),
+      now,
+    ]);
+    return { outcome: 'pending', requestId: id, expiresAt };
+  }
+
+  /**
+   * Withdraws a pending runtime switch request inside the caller's transaction (status `cancelled`, audited
+   * `approval.cancel` with `why`) — the usage limit reset first, so the job continues on its own runtime. The hook is
+   * not called (the caller moves the pause itself). False when it is no longer pending.
+   */
+  async withdrawSwitchWithin(tx: Tx, requestId: string, why: string): Promise<boolean> {
+    const req = await this.loadRequest(tx, requestId, true);
+    if (req?.status !== 'pending' || req.action !== 'runtime.fallback') return false;
+    const reason = cleanText(why, MAX_REASON) ?? 'withdrawn';
+    await tx.query(
+      `UPDATE approval_requests SET status = 'cancelled', decided_at = $2, decision_reason = $3 WHERE id = $1`,
+      [req.id, this.clock(), reason],
+    );
+    await this.audit.record(
+      {
+        actor: SYSTEM_ACTOR,
+        action: 'approval.cancel',
+        target: `approval:${req.id}`,
+        outcome: 'success',
+        metadata: {
+          requestId: req.id,
+          jobId: req.job_id,
           action: req.action,
           kind: req.kind,
           epoch: req.epoch,
@@ -1624,6 +1859,17 @@ export class ApprovalService {
     now: Date,
     reason: string | null,
   ): Promise<ApprovalDecisionOutboxPayload | null> {
+    // p11-usage-limit-fallback §13.2: the master's own runtime switch request — the usage-limit service moves the pause.
+    if (req.action === 'runtime.fallback' && req.requested_by_type === 'system') {
+      await this.switchHook()?.onSwitchRequestClosed(tx, {
+        requestId: req.id,
+        jobId: req.job_id,
+        status,
+        userId: (status === 'approved' || status === 'denied') && UUID.test(decidedBy) ? decidedBy : null,
+        reason,
+      });
+      return null;
+    }
     const hook = req.pause_requested_at === null ? null : this.pauseHook();
     if (hook !== null) {
       const handled = await hook.onPausedRequestClosed(tx, {

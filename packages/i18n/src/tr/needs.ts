@@ -65,6 +65,8 @@ export default {
     gate: 'Onaylanırsa iş biter, reddedilirse başarısız olur.',
     paused: 'İş duraklatıldı (makine slotu boşta); karar verdiğinde devam eder.',
     waiting: 'Çalışan ajan bu kararı bekliyor.',
+    runtimeSwitch:
+      'Onaylanırsa iş aynı çalışma alanında yedek runtime’la hemen devam eder; reddedilirse ya da süresi dolarsa limitin sıfırlanmasını bekler.',
   },
   requester: {
     machine: 'makine',
@@ -96,6 +98,7 @@ export default {
     runtimeDangerousTool: 'Hassas araç çağrısı',
     jobBudgetIncrease: 'İş bütçesini artırma',
     machineAdmin: 'Yükseltilmiş makine komutu (root / Yönetici)',
+    runtimeFallback: 'Limitten sonra başka runtime’la devam',
   },
   risk: {
     critical: 'Kritik',
@@ -149,6 +152,17 @@ export default {
     noSummary: 'Özet yok.',
     tool: 'Araç:',
     raw: 'Makineden gelen ham metin',
+    switchTitle: 'Runtime değişikliği',
+    switchLimit: (p: { runtime: string }) => `${p.runtime} kullanım limitine ulaştı`,
+    switchReset: (p: { at: string }) => `Limit ${p.at} tarihinde sıfırlanıyor`,
+    switchResetUnknown: 'Sıfırlanma zamanı bildirilmedi',
+    switchTo: (p: { runtimes: string }) => `Devam edeceği runtime: ${p.runtimes}`,
+    switchHandoff: 'Önceki runtime’ın bıraktıkları (makinenin metni, doğrulanmadı)',
+    switchChanges: 'Şimdiye kadar değişen dosyalar',
+    switchNoChanges: 'Değişiklik yok',
+    switchPlan: 'Plan adımları ([x] = bitti)',
+    switchLast: 'Son mesajı',
+    switchNoHandoff: 'Makine bir devir notu göndermedi (eski sürüm).',
   },
   until: {
     now: 'şimdi',

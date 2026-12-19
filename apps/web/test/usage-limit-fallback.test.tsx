@@ -40,7 +40,13 @@ function view(over: Record<string, unknown> = {}): Record<string, unknown> {
 describe('Projects → Policy → Usage limits', { timeout: 20_000 }, () => {
   it('policy helpers', () => {
     expect(
-      describeUsageLimitPolicy({ mode: 'auto', maxWaitHours: 6, fallbacks: [], allowPaidFallback: false }),
+      describeUsageLimitPolicy({
+        mode: 'auto',
+        maxWaitHours: 6,
+        fallbacks: [],
+        allowPaidFallback: false,
+        askBeforeSwitch: false,
+      }),
     ).toContain('within 6 h');
     expect(
       usageLimitPolicyProblem({
@@ -48,6 +54,7 @@ describe('Projects → Policy → Usage limits', { timeout: 20_000 }, () => {
         maxWaitHours: 6,
         fallbacks: [{ runtime: 'codex' }, { runtime: 'codex' }],
         allowPaidFallback: false,
+        askBeforeSwitch: false,
       }),
     ).toContain('once');
     expect(parseProjectPolicy(view()).source).toBe('default');

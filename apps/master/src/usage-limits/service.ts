@@ -1,10 +1,12 @@
 import {
   ACCOUNT_SWITCH_CAUSE,
   type AccountSwitchResume,
+  asksBeforeSwitch,
   credentialKey,
   DEFAULT_ACCOUNT_ID,
   decideUsageLimitAction,
   RUNTIME_ACCOUNTS_FEATURE,
+  RuntimeHandoff,
   type JobPausedReport,
   type JobSpec,
   jobRoleOf,
@@ -43,6 +45,10 @@ import type { QuotaStore } from '../quotas/store.js';
 import type { WorkerReplay } from '../workers/replay.js';
 import { effectivePolicy } from './policy.js';
 import type { RuntimeAccountService } from '../runtime-accounts/service.js';
+import type { ApprovalService } from '../approvals/service.js';
+
+/** p11-usage-limit-fallback §13.2: the approval calls the usage-limit service needs ("ask before switching runtime"). */
+export type SwitchApprovals = Pick<ApprovalService, 'openSwitchWithin' | 'withdrawSwitchWithin'>;
 
 /**
  * p11-usage-limit-fallback (docs/design/p11-usage-limit-fallback.md, ADR-0040): what happens when a runtime hits its
@@ -191,6 +197,9 @@ interface UsagePauseRow {
   ended_at: Date | null;
   /** p13-runtime-accounts: `usage_limit` or `account_switch` (a person moved the job to another account). */
   cause: 'usage_limit' | 'account_switch';
+  /** §13.2: the open "continue on another runtime?" request and the options approving it resumes with. */
+  switch_request_id: string | null;
+  switch_options: StoredOption[] | null;
 }
 
 /** A resume option as stored on the pause episode. */
@@ -220,6 +229,11 @@ export interface UsageLimitServiceDeps {
   readonly dispatch?: (jobId: string) => void;
   /** p13-runtime-accounts: the machines' runtime accounts (account-scoped limits, "another account" fallback). */
   readonly accounts?: () => RuntimeAccountService | null;
+  /**
+   * p11-usage-limit-fallback §13.2: opens / withdraws "continue on another runtime?" requests. Absent (or null): a
+   * policy that asks before switching switches automatically, as before.
+   */
+  readonly approvals?: () => SwitchApprovals | null;
 }
 
 export class UsageLimitService {
@@ -602,10 +616,29 @@ export class UsageLimitService {
             limited: runtimeAccount,
             pin: job.account_pin,
           });
-    const action: UsageLimitAction =
+    const decided: UsageLimitAction =
       switchTo !== null
         ? 'fallback'
         : decideUsageLimitAction(policy, { resetAt, now, fallbackAvailable: alternatives.length > 0 });
+    // §13.2: "ask before switching runtime" — the parked job waits for the reset and a person may approve the switch.
+    const approvals = this.deps.approvals?.() ?? null;
+    const ask =
+      approvals !== null &&
+      asksBeforeSwitch(policy, {
+        action: decided,
+        parked: parked !== null,
+        accountSwitch: switchTo !== null,
+      });
+    // An attempt that could not park (an older worker) cannot carry the question (it needs a PAUSED job): with the
+    // option on it never switches unasked — it waits for the reset as a new attempt instead.
+    const holdUnasked =
+      !ask &&
+      policy.askBeforeSwitch === true &&
+      decided === 'fallback' &&
+      switchTo === null &&
+      parked === null;
+    const action: UsageLimitAction = ask || holdUnasked ? 'wait' : decided;
+    const askTargets = ask ? [...new Set(alternatives.map((o) => runtimeName(o.runtime)))] : [];
     const accountWhat =
       runtimeAccount === null ? null : `account ${limitedAccount?.label ?? runtimeAccount} on ${r.workerId}`;
     const what = `usage limit on ${runtimeName(runtime)} (${accountWhat ?? scopeText(scope, info?.store ?? null, model, r.workerId)})${
@@ -680,21 +713,29 @@ export class UsageLimitService {
           : action === 'fallback'
             ? [...alternatives.map((o) => storedOption(o, false)), ...limitedOption]
             : [];
+      // §13.2: what an approval of the switch resumes with (the fallback path's options).
+      const switchOptions: StoredOption[] | null = ask
+        ? [...alternatives.map((o) => storedOption(o, false)), ...limitedOption]
+        : null;
+      const handoff = parked.handoff === undefined ? null : RuntimeHandoff.safeParse(parked.handoff);
       await this.deps.jobs.transitionWithin(tx, r.jobId, 'pause_confirmed', {
         actor: { type: 'worker', id: r.workerId },
         epoch: r.epoch,
-        reason: (action === 'wait'
-          ? `${what}; waiting until ${resumeTime.toISOString()} — the job resumes by itself in the same workspace`
-          : switchTo?.here === true
-            ? `${what}; continuing with account ${switchTo.accounts[0]?.label ?? 'another account'} in the same workspace`
-            : `${what}; continuing on a fallback runtime in the same workspace`
+        reason: (ask
+          ? `${what}; waiting until ${resumeTime.toISOString()} — or, if a person approves, continuing on ${askTargets.join(' / ')} in the same workspace`
+          : action === 'wait'
+            ? `${what}; waiting until ${resumeTime.toISOString()} — the job resumes by itself in the same workspace`
+            : switchTo?.here === true
+              ? `${what}; continuing with account ${switchTo.accounts[0]?.label ?? 'another account'} in the same workspace`
+              : `${what}; continuing on a fallback runtime in the same workspace`
         ).slice(0, 1000),
       });
-      await tx.query(
+      const ins = await tx.query<{ id: string }>(
         `INSERT INTO job_pauses (job_id, attempt_id, worker_id, paused_epoch, request_id, status, requested_at, paused_at,
                                  retain_until, resume_mode, active_ms, runtime_session_id, resume_requested_at, cause,
-                                 resume_at, usage_limit, resume_options)
-         VALUES ($1, $2, $3, $4, NULL, $5, $6, $6, $7, $8, $9, $10, $11, 'usage_limit', $12, $13, $14)`,
+                                 resume_at, usage_limit, resume_options, handoff, switch_options)
+         VALUES ($1, $2, $3, $4, NULL, $5, $6, $6, $7, $8, $9, $10, $11, 'usage_limit', $12, $13, $14, $15, $16)
+         RETURNING id`,
         [
           r.jobId,
           r.attemptId,
@@ -717,10 +758,48 @@ export class UsageLimitService {
             model,
             episodeId: episode.id,
             action,
+            ...(ask ? { switch: 'asked', switchTo: askTargets } : {}),
           }),
           JSON.stringify(stored),
+          handoff?.success === true ? JSON.stringify(handoff.data) : null,
+          switchOptions === null ? null : JSON.stringify(switchOptions),
         ],
       );
+      const pauseId = ins.rows[0]?.id;
+      if (ask && pauseId !== undefined) {
+        const opened = await approvals.openSwitchWithin(tx, {
+          jobId: r.jobId,
+          attemptId: r.attemptId,
+          epoch: r.epoch,
+          workerId: r.workerId,
+          summary: switchSummary(runtime, resetAt, askTargets),
+          notAfter: retainUntil,
+        });
+        if (opened.outcome === 'pending') {
+          await tx.query('UPDATE job_pauses SET switch_request_id = $2 WHERE id = $1', [
+            pauseId,
+            opened.requestId,
+          ]);
+        }
+        await this.deps.audit.record(
+          {
+            actor: SYSTEM,
+            action: 'job.usage_limit.switch_requested',
+            target: `job:${r.jobId}`,
+            outcome: opened.outcome === 'pending' ? 'success' : 'denied',
+            metadata: {
+              pauseId,
+              attemptId: r.attemptId,
+              runtime,
+              to: askTargets,
+              ...(opened.outcome === 'pending'
+                ? { requestId: opened.requestId, expiresAt: opened.expiresAt.toISOString() }
+                : { why: 'the project approval policy denies runtime.fallback' }),
+            },
+          },
+          tx,
+        );
+      }
     } else {
       path = 'requeued';
       await this.deps.jobs.transitionWithin(tx, r.jobId, 'attempt_retry', {
@@ -996,18 +1075,164 @@ export class UsageLimitService {
     return n;
   }
 
-  /** Parked waits whose time came: `paused` → `resuming` (the dispatcher then places them on their machine). */
+  /**
+   * Parked waits whose time came: `paused` → `resuming` (the dispatcher then places them on their machine). §13.2: an
+   * open "continue on another runtime?" request of such a wait is withdrawn — the limit reset first, the job continues
+   * on its own runtime.
+   */
   async #dueWaits(limit: number): Promise<number> {
     const now = this.clock();
-    const { rowCount } = await this.deps.pool.query(
-      `UPDATE job_pauses p SET status = 'resuming', resume_requested_at = $1
-        WHERE p.id IN (SELECT x.id FROM job_pauses x JOIN jobs j ON j.id = x.job_id
-                        WHERE x.ended_at IS NULL AND x.cause = 'usage_limit' AND x.status = 'paused'
-                          AND x.blocked_reason IS NULL AND x.resume_at <= $1 AND j.state = 'PAUSED'
-                        ORDER BY x.resume_at LIMIT $2)`,
+    const { rows } = await this.deps.pool.query<{
+      id: string;
+      job_id: string;
+      switch_request_id: string | null;
+    }>(
+      `SELECT x.id, x.job_id, x.switch_request_id FROM job_pauses x JOIN jobs j ON j.id = x.job_id
+        WHERE x.ended_at IS NULL AND x.cause = 'usage_limit' AND x.status = 'paused'
+          AND x.blocked_reason IS NULL AND x.resume_at <= $1 AND j.state = 'PAUSED'
+        ORDER BY x.resume_at LIMIT $2`,
       [now, limit],
     );
-    return rowCount ?? 0;
+    let n = 0;
+    for (const r of rows) {
+      const done = await withTransaction(this.deps.pool, async (tx) => {
+        // Lock order: job, then request, then the pause episode.
+        await tx.query('SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE', [r.job_id]);
+        const withdrawn =
+          r.switch_request_id !== null &&
+          ((await this.deps
+            .approvals?.()
+            ?.withdrawSwitchWithin(
+              tx,
+              r.switch_request_id,
+              'the usage limit reset first: the job continues on its own runtime',
+            )) ??
+            false);
+        const upd = await tx.query(
+          `UPDATE job_pauses SET status = 'resuming', resume_requested_at = $2,
+                  usage_limit = CASE WHEN $3::boolean THEN usage_limit || '{"switch":"withdrawn"}'::jsonb
+                                     ELSE usage_limit END
+            WHERE id = $1 AND ended_at IS NULL AND status = 'paused' AND blocked_reason IS NULL AND resume_at <= $2`,
+          [r.id, now, withdrawn],
+        );
+        if (upd.rowCount !== 1) throw new SkipRow();
+        if (withdrawn) {
+          await this.deps.audit.record(
+            {
+              actor: SYSTEM,
+              action: 'job.usage_limit.switch_withdrawn',
+              target: `job:${r.job_id}`,
+              outcome: 'success',
+              metadata: { pauseId: r.id, requestId: r.switch_request_id },
+            },
+            tx,
+          );
+        }
+        return true;
+      }).catch((err: unknown) => {
+        if (err instanceof SkipRow) return false;
+        throw err;
+      });
+      if (done) n += 1;
+    }
+    return n;
+  }
+
+  /**
+   * §13.2 ({@link SwitchDecisionHook}): the "continue on another runtime?" request of a parked usage-limit attempt
+   * closed (inside its transaction; the job row is locked). Approved → the pause resumes now with the stored fallback
+   * options (the fallback path, on the same machine, in the same workspace). Denied / expired → nothing moves: the job
+   * keeps waiting for the reset. Cancelled (no longer applies: the attempt resumed or restarted) → nothing.
+   */
+  async onSwitchRequestClosed(
+    tx: Tx,
+    input: {
+      readonly requestId: string;
+      readonly jobId: string;
+      readonly status: 'approved' | 'denied' | 'expired' | 'cancelled';
+      readonly userId: string | null;
+      readonly reason: string | null;
+    },
+  ): Promise<void> {
+    const now = this.clock();
+    const { rows } = await tx.query<{
+      id: string;
+      job_id: string;
+      attempt_id: string;
+      status: string;
+      switch_options: unknown;
+    }>(
+      `SELECT id, job_id, attempt_id, status, switch_options FROM job_pauses
+        WHERE switch_request_id = $1 AND ended_at IS NULL FOR UPDATE`,
+      [input.requestId],
+    );
+    const p = rows[0];
+    if (p === undefined || input.status === 'cancelled') return;
+    const { rows: jr } = await tx.query<{ state: JobState; current_attempt_id: string | null }>(
+      'SELECT state, current_attempt_id FROM jobs WHERE id = $1',
+      [p.job_id],
+    );
+    const live = jr[0]?.state === 'PAUSED' && jr[0].current_attempt_id === p.attempt_id;
+    const options = (Array.isArray(p.switch_options) ? p.switch_options : []).flatMap((o) => {
+      const parsed = StoredOption.safeParse(o);
+      return parsed.success ? [parsed.data] : [];
+    });
+    if (
+      input.status === 'approved' &&
+      live &&
+      options.length > 0 &&
+      (p.status === 'paused' || p.status === 'resuming')
+    ) {
+      await tx.query(
+        `UPDATE job_pauses
+            SET status = 'resuming', resume_options = $2, resume_requested_at = $3, resume_requested_by = $4,
+                blocked_reason = NULL,
+                usage_limit = COALESCE(usage_limit, '{}'::jsonb) || '{"action":"fallback","switch":"approved"}'::jsonb
+          WHERE id = $1`,
+        [p.id, JSON.stringify(options), now, input.userId],
+      );
+      await this.deps.audit.record(
+        {
+          actor: input.userId === null ? SYSTEM : { type: 'user', id: input.userId },
+          action: 'job.usage_limit.switch_approved',
+          target: `job:${p.job_id}`,
+          outcome: 'success',
+          metadata: {
+            pauseId: p.id,
+            requestId: input.requestId,
+            to: options.filter((o) => o.limited !== true).map((o) => o.runtime),
+          },
+        },
+        tx,
+      );
+      return;
+    }
+    const outcome =
+      input.status === 'approved' ? 'not_applied' : input.status === 'denied' ? 'rejected' : 'expired';
+    await tx.query(
+      `UPDATE job_pauses SET usage_limit = COALESCE(usage_limit, '{}'::jsonb) || jsonb_build_object('switch', $2::text)
+        WHERE id = $1`,
+      [p.id, outcome],
+    );
+    await this.deps.audit.record(
+      {
+        actor: input.userId === null ? SYSTEM : { type: 'user', id: input.userId },
+        action:
+          input.status === 'approved'
+            ? 'job.usage_limit.switch_not_applied'
+            : `job.usage_limit.switch_${outcome}`,
+        target: `job:${p.job_id}`,
+        outcome: 'success',
+        metadata: {
+          pauseId: p.id,
+          requestId: input.requestId,
+          // The job keeps waiting for the reset (the existing wait path).
+          waitsUntil: 'reset',
+          ...(input.reason === null ? {} : { reason: input.reason.slice(0, 300) }),
+        },
+      },
+      tx,
+    );
   }
 
   /**
@@ -1360,7 +1585,8 @@ export class UsageLimitService {
   async #pause(tx: Tx, pauseId: string): Promise<UsagePauseRow | null> {
     const { rows } = await tx.query<UsagePauseRow>(
       `SELECT id, job_id, attempt_id, worker_id, paused_epoch, status, resume_at, retain_until,
-              active_ms::int AS active_ms, blocked_reason, usage_limit, resume_options, ended_at, cause
+              active_ms::int AS active_ms, blocked_reason, usage_limit, resume_options, ended_at, cause,
+              switch_request_id, switch_options
          FROM job_pauses WHERE id = $1 AND cause IN ('usage_limit', 'account_switch') FOR UPDATE`,
       [pauseId],
     );
@@ -1454,6 +1680,19 @@ function storedBase(spec: JobSpec): StoredOption {
     ...(spec.model === undefined ? {} : { model: spec.model }),
     ...(spec.modelProfile === undefined ? {} : { profile: spec.modelProfile.id }),
   };
+}
+
+/** Thrown inside a per-row transaction to roll it back without an error (the row changed meanwhile). */
+class SkipRow extends Error {}
+
+/**
+ * §13.2: the request text of a runtime switch (master-built; the console shows the structured facts in the user's
+ * language, this line is for the classic list, notifications and the audit).
+ */
+export function switchSummary(runtime: string, resetAt: Date | null, targets: readonly string[]): string {
+  return `Usage limit on ${runtimeName(runtime)}${
+    resetAt === null ? ' (reset time not reported)' : ` (resets at ${resetAt.toISOString()})`
+  }. Continue this job on ${targets.join(' / ') || 'a fallback runtime'} in the same workspace now? If not, it keeps waiting for the reset.`;
 }
 
 function validDate(s: string | undefined | null): Date | null {

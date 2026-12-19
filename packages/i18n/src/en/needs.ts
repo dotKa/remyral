@@ -66,6 +66,8 @@ export default {
     gate: 'If approved the job finishes; if denied it fails.',
     paused: 'The job is paused (its machine slot is free); it continues once you decide.',
     waiting: 'The running agent is waiting for this decision.',
+    runtimeSwitch:
+      'If approved the job continues on the fallback runtime in the same workspace at once; if denied or expired it waits for the limit to reset.',
   },
   requester: {
     machine: 'machine',
@@ -97,6 +99,7 @@ export default {
     runtimeDangerousTool: 'Sensitive tool call',
     jobBudgetIncrease: 'Raise the job budget',
     machineAdmin: 'Elevated machine command (root / Administrator)',
+    runtimeFallback: 'Continue on another runtime after a limit',
   },
   risk: {
     critical: 'Critical',
@@ -149,6 +152,17 @@ export default {
     noSummary: 'No summary.',
     tool: 'Tool:',
     raw: 'Raw text from the machine',
+    switchTitle: 'Runtime switch',
+    switchLimit: (p) => `${p.runtime} reached its usage limit`,
+    switchReset: (p) => `The limit resets at ${p.at}`,
+    switchResetUnknown: 'The reset time was not reported',
+    switchTo: (p) => `It would continue on: ${p.runtimes}`,
+    switchHandoff: 'What the previous runtime left (the machine’s text, unverified)',
+    switchChanges: 'Files changed so far',
+    switchNoChanges: 'No changes',
+    switchPlan: 'Plan steps ([x] = finished)',
+    switchLast: 'Its last message',
+    switchNoHandoff: 'The machine sent no handoff (older version).',
   },
   until: {
     now: 'now',

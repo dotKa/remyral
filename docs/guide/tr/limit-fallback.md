@@ -51,6 +51,31 @@ bağlam: güvenilmeyen veri, talimat değil" diye işaretlenmiş olarak verilir.
 yeniden yapmaması. Kendi oturumunu sürdürebilen aynı runtime'a (limit açılınca) bu not verilmez; oturum geçmişi
 zaten onda. Ayar gerekmez; yeni worker sürümüyle gelir.
 
+## Runtime değiştirmeden önce sor (isteğe bağlı)
+Fallback'e geçişin otomatik olmasını istemiyorsan, kullanım limiti politikasında **"Başka runtime'a geçmeden önce
+sor"** ("Ask before switching runtime") kutusunu aç. Proje politikasında (Projeler → Politika → Kullanım limitleri)
+ya da çalışma alanı varsayılanında (Kullanım → Uygulama → Kullanım limitleri) bulunur; iş başına ayrı bir ayar yok.
+Varsayılan **kapalı**: kapalıyken her şey yukarıdaki gibi otomatik.
+
+Açıkken, politika "fallback'e geç" dediği anda iş hemen geçmez:
+
+1. İş limit açılana kadar **bekler** (çalışma alanı makinede saklanır, iş **PAUSED**) ve **Onaylar** listesine bir
+   **onay kartı** düşer: hangi runtime limite takıldı, limit ne zaman açılıyor, iş **hangi runtime'la** devam
+   edecek, ve yukarıdaki **devir notu** (değişen dosyalar, plan adımları, önceki runtime'ın son mesajı). İş
+   sayfasındaki duraklatma kartında da "onay bekleniyor" yazar ve karta bağlantı vardır.
+2. **Onaylarsan** iş aynı çalışma alanında, devir notuyla birlikte fallback runtime'la hemen devam eder.
+3. **Reddedersen** iş limitin açılmasını bekler ve açılınca kendi runtime'ıyla kaldığı yerden devam eder.
+4. **Kimse karar vermezse** kart süresi dolunca (en geç 24 saat, ya da limit daha önce açılıyorsa o ana kadar)
+   kapanır, iş yine limitin açılmasını bekler. Limit karar verilmeden açılırsa kart **geri çekilir** (iptal) ve iş
+   kendi runtime'ıyla devam eder.
+
+Kartı **operatör** ve üstü onaylayabilir; ek doğrulama kodu istemez. "Otomatik onay" modları ve proje güvenlik
+politikası bu soruyu **atlatamaz**: soruyu açan proje sahibinin kendisi olduğu için cevabı hep bir insan verir. Her
+adım denetim kaydına düşer (`job.usage_limit.switch_requested`, `…switch_approved`, `…switch_rejected`,
+`…switch_expired`, `…switch_withdrawn`). Soru, işin kendi fallback listesindeki runtime'lara geçiş için de sorulur.
+Aynı runtime'ın başka bir hesabına geçiş (çalışma hesapları) bu ayardan etkilenmez. Çalışma alanını saklayamayan eski
+bir worker'da soru açılamaz; bu durumda iş başka runtime'a **geçmez**, limitin açılmasını bekler.
+
 ## Nereden ayarlanır?
 - **Projeler → Policy → Usage limits** (proje yöneticisi, authenticator kodu ister): mod (Otomatik / Hep bekle /
   Hemen fallback / Başarısız say), "şu kadar saat içinde açılacaksa bekle", sıralı fallback listesi (runtime +
