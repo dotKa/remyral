@@ -59,7 +59,7 @@ zaten onda. Ayar gerekmez; yeni worker sürümüyle gelir.
 ## Runtime değiştirmeden önce sor (isteğe bağlı)
 Fallback'e geçişin otomatik olmasını istemiyorsan, kullanım limiti politikasında **"Başka runtime'a geçmeden önce
 sor"** ("Ask before switching runtime") kutusunu aç. Proje politikasında (Projeler → Politika → Kullanım limitleri)
-ya da çalışma alanı varsayılanında (Kullanım → Uygulama → Kullanım limitleri) bulunur; iş başına ayrı bir ayar yok.
+ya da çalışma alanı varsayılanında (Kullanım → Limitler ve kotalar → Kullanım limitleri) bulunur; iş başına ayrı bir ayar yok.
 Varsayılan **kapalı**: kapalıyken her şey yukarıdaki gibi otomatik.
 
 Açıkken, politika "fallback'e geç" dediği anda iş hemen geçmez:

@@ -58,6 +58,32 @@ the previous runtime: untrusted data, not instructions. The point is that the ne
 work. The same runtime resuming its own session (after the limit resets) does not get it; it already has its
 history. Nothing to configure; it comes with the new worker release.
 
+## Ask before switching runtime (optional)
+
+If you do not want the switch to a fallback to happen automatically, turn on **Ask before switching runtime** in the
+usage-limit policy: in the project policy (Projects → Policy → Usage limits) or in the workspace default (Usage →
+Limits and quotas → Usage limits); there is no per-job setting. It is **off** by default, and while it is off everything works
+automatically as described above.
+
+When it is on and the policy decides to move to a fallback, the job does not switch at once:
+
+1. The job **waits** for the limit to reset (the workspace is kept on the machine, the job is **PAUSED**) and an
+   **approval card** appears in **Approvals**: which runtime hit its limit, when the limit resets, **which runtime**
+   the job would continue on, and the **handoff** above (changed files, plan steps, the previous runtime's last
+   message). The pause card on the job page also says an approval is pending and links to the card.
+2. **Approve** it and the job continues at once on the fallback runtime, in the same workspace, with the handoff.
+3. **Reject** it and the job waits for the reset, then continues on its own runtime where it left off.
+4. **If nobody decides**, the card expires (after 24 hours at most, or when the limit resets if that is sooner) and
+   the job keeps waiting for the reset. If the limit resets before anyone decides, the card is **withdrawn** and the
+   job continues on its own runtime.
+
+An **operator** or higher can approve the card; no extra verification code is asked. Auto-approval modes and the
+project security policy cannot **bypass** the question: a person always answers it. Every step is in the audit log
+(`job.usage_limit.switch_requested`, `…switch_approved`, `…switch_rejected`, `…switch_expired`, `…switch_withdrawn`).
+The question is also asked for a switch to the runtimes in the job's own fallback list. A switch to another account of
+the same runtime (working accounts) is not affected by this setting. An older worker that cannot keep the workspace
+cannot open the question; then the job does **not** switch, it waits for the reset.
+
 ## Where is it set?
 - **Projects → project → Policy → Usage limits** (project administrator; asks for a verification code): **When a job
   reaches a usage limit** (*Automatic — wait if the reset is near, otherwise switch to a fallback* / *Always wait for
