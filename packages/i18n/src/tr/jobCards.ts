@@ -47,6 +47,11 @@ export default {
     confirmRestart: 'Evet, baştan başlat',
     back: 'Vazgeç',
     limitCountdown: 'Limitin açılmasına',
+    switchPending: (p: { runtimes: string }) =>
+      `${p.runtimes} ile devam etmek için onay bekleniyor; karar verilmezse limitin açılmasını bekler.`,
+    switchOpen: 'Onay kartını aç',
+    switchRejected: 'Runtime değişikliği reddedildi; iş limitin açılmasını bekliyor.',
+    switchExpired: 'Runtime değişikliği için kimse karar vermedi; iş limitin açılmasını bekliyor.',
     retainLimit: 'Saklama süresi (sonra başka makinede baştan)',
     retainCancel: 'Saklama süresi (sonra karar yoksa iptal)',
     resumeSession: 'Kendi oturumundan devam eder.',

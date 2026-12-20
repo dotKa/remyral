@@ -14,6 +14,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   'machine.admin': 'Elevated machine command (root/Administrator)',
   // p14-mcp-core (ADR-0054): a tool of an external MCP server whose policy says "ask".
   'tool.mcp': 'External MCP tool call',
+  // p11-usage-limit-fallback §13.2: continue a job parked by a usage limit on a fallback runtime.
+  'runtime.fallback': 'Continue on another runtime after a usage limit',
 };
 
 export function actionLabel(action: string): string {

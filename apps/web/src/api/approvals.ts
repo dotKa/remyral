@@ -53,6 +53,47 @@ export interface ApprovalRequest {
   readonly hints: ApprovalHints | null;
   /** p10-approval-readable: one readable line (`agent`: the agent's own, unverified description). */
   readonly headline: ApprovalHeadline;
+  /**
+   * p11-usage-limit-fallback §13.2: the facts of a "continue on another runtime?" request (`runtime.fallback`; null
+   * otherwise / older master). The handoff is the machine's text: untrusted, render as text only.
+   */
+  readonly runtimeSwitch: RuntimeSwitch | null;
+}
+
+export interface RuntimeSwitch {
+  readonly limitedRuntime: string | null;
+  readonly resetAt: string | null;
+  readonly to: readonly string[];
+  readonly handoff: {
+    readonly fromRuntime: string;
+    readonly changes: string | null;
+    readonly plan: string | null;
+    readonly lastMessage: string | null;
+  } | null;
+}
+
+const optStr = (o: Record<string, unknown>, key: string): string | null =>
+  typeof o[key] === 'string' ? o[key] : null;
+
+export function parseRuntimeSwitch(v: unknown): RuntimeSwitch | null {
+  if (v === null || v === undefined || typeof v !== 'object') return null;
+  const o = obj(v);
+  const h =
+    o.handoff === null || o.handoff === undefined || typeof o.handoff !== 'object' ? null : obj(o.handoff);
+  return {
+    limitedRuntime: optStr(o, 'limitedRuntime'),
+    resetAt: optStr(o, 'resetAt'),
+    to: Array.isArray(o.to) ? o.to.filter((x): x is string => typeof x === 'string').slice(0, 8) : [],
+    handoff:
+      h === null || typeof h.fromRuntime !== 'string'
+        ? null
+        : {
+            fromRuntime: h.fromRuntime,
+            changes: optStr(h, 'changes'),
+            plan: optStr(h, 'plan'),
+            lastMessage: optStr(h, 'lastMessage'),
+          },
+  };
 }
 
 export interface ApprovalDecision {
@@ -125,6 +166,7 @@ export function parseRequest(v: unknown): ApprovalRequest {
     details,
     hints: parseApprovalHints(o.hints),
     headline: parseApprovalHeadline(o.headline, details, str(o, 'summary')),
+    runtimeSwitch: parseRuntimeSwitch(o.runtimeSwitch),
   };
 }
 

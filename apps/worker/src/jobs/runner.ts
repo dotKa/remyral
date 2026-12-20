@@ -2694,6 +2694,8 @@ export class JobRunner {
           resume: record.mode,
           activeMs: record.activeMs,
           ...(sid !== undefined && SESSION_ID.test(sid) ? { runtimeSessionId: sid } : {}),
+          // p11-usage-limit-fallback §13.2: the master shows it on the "ask before switching runtime" approval.
+          ...(handoff === undefined || pause.cause !== 'usage_limit' ? {} : { handoff }),
         },
       };
     } catch (err) {

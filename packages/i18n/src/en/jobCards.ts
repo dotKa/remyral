@@ -45,6 +45,11 @@ export default {
     confirmRestart: 'Yes, start over',
     back: 'Back',
     limitCountdown: 'Limit resets in',
+    switchPending: (p) =>
+      `Waiting for an approval to continue on ${p.runtimes}; without a decision it waits for the limit to reset.`,
+    switchOpen: 'Open the approval card',
+    switchRejected: 'The runtime switch was rejected; the job waits for the limit to reset.',
+    switchExpired: 'Nobody decided on the runtime switch; the job waits for the limit to reset.',
     retainLimit: 'Kept for (then starts over on another machine)',
     retainCancel: 'Kept for (then cancelled if nobody decides)',
     resumeSession: 'Resumes its own session.',

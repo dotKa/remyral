@@ -383,6 +383,10 @@ export default {
       'Kesin kural: kapalıyken eklenmiş API anahtarı hesapları otomatik seçilmez ve hiçbir API anahtarı yedek olarak kullanılmaz (kimlik bilgisi olan bir profil ya da runtime’ı API anahtarı kullanan bir makine dahil). Bir kişinin işe elle sabitlediği hesap yine kullanılır. Bütçeler yine geçerli.',
     paidWarn:
       'Ücretli yedekler iş başına para tutar (yukarıdaki tahminlere bakın). Bir tavan istiyorsanız runtime’a ya da projeye bütçe koyun.',
+    askSwitch: 'Başka runtime’a geçmeden önce sor',
+    askSwitchHint:
+      'Açıkken limite takılan iş yedek runtime’a hemen geçmez: sıfırlanmayı bekler ve bir onay kartı açılır (limit, geçilecek runtime, şimdiye kadar değişen dosyalar, biten plan adımları, önceki runtime’ın son mesajı). Onaylarsan aynı çalışma alanında yedekle devam eder; reddedersen ya da kimse karar vermezse sıfırlanmayı bekler. Kapalıyken (varsayılan) geçiş otomatiktir.',
+    askAllowed: ' Başka runtime’a geçmeden önce onay istenir.',
     save: 'Politikayı kaydet',
   },
   advice: {

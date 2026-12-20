@@ -222,6 +222,11 @@ export function UsageLimitPanel(props: { readonly project: string; readonly canE
               </Pill>
               {describePolicy(data.effective, t.describe)}
               {data.effective.allowPaidFallback ? t.paidAllowed : ''}
+              {data.effective.askBeforeSwitch &&
+              data.effective.mode !== 'fail' &&
+              data.effective.mode !== 'wait'
+                ? t.askAllowed
+                : ''}
             </p>
             {data.fallbacks.length > 0 ? <FallbackFactsList facts={data.fallbacks} /> : null}
             {props.canEdit ? (
@@ -344,6 +349,17 @@ export function UsageLimitPanel(props: { readonly project: string; readonly canE
                   }}
                 />
                 {draft.allowPaidFallback ? <DyNotice tone="amber">{t.paidWarn}</DyNotice> : null}
+                {/* p11-usage-limit-fallback §13.2: a person approves a runtime switch first. */}
+                <DyCheck
+                  label={t.askSwitch}
+                  hint={t.askSwitchHint}
+                  checked={draft.askBeforeSwitch}
+                  disabled={noFallbacks}
+                  testId="usage-limit-ask-switch"
+                  onChange={(on) => {
+                    setDraft({ ...draft, askBeforeSwitch: on });
+                  }}
+                />
                 <FormActions>
                   {card.inScope ? null : (
                     <DyButton type="submit" variant="primary" busy={saver.busy}>

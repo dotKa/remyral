@@ -37,6 +37,12 @@ export const APPROVAL_ACTIONS = [
    * never let it pass without an admin (floor).
    */
   'tool.mcp',
+  /**
+   * p11-usage-limit-fallback §13.2: continue a job parked by a usage limit on a fallback runtime in its kept workspace.
+   * Only the master opens it (the project's usage-limit policy "ask before switching runtime"); rejecting or letting it
+   * expire keeps the job waiting for the reset. A runtime reporting this action string is treated as a dangerous tool.
+   */
+  'runtime.fallback',
 ] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
@@ -168,6 +174,12 @@ export const PLATFORM_POLICY: Readonly<Record<ApprovalAction, PlatformRule>> = {
     default: rule('require_approval', 'admin', 'high', HOUR, false),
     floor: floor('require_approval', 'admin', false, DAY),
     description: 'Call a tool of an external MCP server that its tool policy marks "ask"',
+  },
+  'runtime.fallback': {
+    default: rule('require_approval', 'operator', 'medium', DAY, false),
+    floor: floor('require_approval', 'operator', false, 7 * DAY),
+    description:
+      'Continue a job on a fallback runtime after a usage limit (the project asks before switching)',
   },
 };
 
@@ -324,12 +336,14 @@ export interface PolicyLayers {
 /**
  * p15-auto-mode: the hard floor auto mode never grants — elevated machine commands (ADR-0021), force push / history
  * rewrite and deletes outside the workspace (destructive). A person decides them (in chat: the assistant approves the
- * pending request when the user explicitly says so).
+ * pending request when the user explicitly says so). p11-usage-limit-fallback §13.2: a runtime switch is asked only
+ * because the project's usage-limit policy explicitly wants a person to decide it.
  */
 export const AUTO_MODE_FLOOR: ReadonlySet<ApprovalAction> = new Set<ApprovalAction>([
   'machine.admin',
   'git.force_push',
   'fs.delete_outside_workspace',
+  'runtime.fallback',
 ]);
 
 /** Effective rule for one action under the authority order platform → project → job (repository ignored). */

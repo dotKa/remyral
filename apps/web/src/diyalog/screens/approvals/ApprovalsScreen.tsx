@@ -38,6 +38,7 @@ import {
   HeadlineLine,
   PausePills,
   ReadableCall,
+  RuntimeSwitchCall,
   RiskPill,
   STATUS_LOOK,
   StatusPill,
@@ -343,6 +344,7 @@ function Decisions(props: { readonly decisions: readonly ApprovalDecision[] }): 
 
 function effectText(r: ApprovalRequest, t: Messages): string {
   if (r.kind === 'gate') return t.needs.effect.gate;
+  if (r.action === 'runtime.fallback') return t.needs.effect.runtimeSwitch;
   if (r.status === 'pending' && r.jobPaused) return t.needs.effect.paused;
   return t.needs.effect.waiting;
 }
@@ -449,7 +451,11 @@ function Detail(props: { readonly id: string; readonly onChanged: () => void }):
           <h3 className="m-0 text-[0.8125rem] font-bold text-dy-muted">
             {r.requestedBy.type === 'worker' ? w.wantsByMachine : w.wantsByRequester}
           </h3>
-          <ReadableCall details={r.details} hints={r.hints} summary={r.summary} />
+          {r.runtimeSwitch === null ? (
+            <ReadableCall details={r.details} hints={r.hints} summary={r.summary} />
+          ) : (
+            <RuntimeSwitchCall facts={r.runtimeSwitch} />
+          )}
         </div>
         <KeyValue
           rows={[

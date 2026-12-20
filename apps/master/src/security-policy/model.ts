@@ -34,10 +34,12 @@ export const MAX_AUTO_RETRIES = 5;
 
 /**
  * Master approval actions the autonomy setting may let pass for "never ask" jobs. `machine.admin` is not among them:
- * elevated commands keep their own two switches (the machine's and the Machines project's, ADR-0021).
+ * elevated commands keep their own two switches (the machine's and the Machines project's, ADR-0021); neither is
+ * `runtime.fallback` — it is only asked when the project's usage-limit policy explicitly says so (§13.2).
  */
 export const AUTONOMY_ACTIONS = APPROVAL_ACTIONS.filter(
-  (a): a is Exclude<ApprovalAction, 'machine.admin'> => a !== 'machine.admin',
+  (a): a is Exclude<ApprovalAction, 'machine.admin' | 'runtime.fallback'> =>
+    a !== 'machine.admin' && a !== 'runtime.fallback',
 );
 export type AutonomyAction = (typeof AUTONOMY_ACTIONS)[number];
 

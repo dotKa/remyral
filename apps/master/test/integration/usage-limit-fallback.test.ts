@@ -228,6 +228,135 @@ describeIntegration(
         [job],
       );
       expect(hit.rows).toEqual([{ action: 'fallback', path: 'parked' }]);
+      // §13.2: "ask before switching runtime" is off (absent): no approval was asked.
+      const asked = await c.h.db.pool.query('SELECT 1 FROM approval_requests WHERE job_id = $1', [job]);
+      expect(asked.rowCount).toBe(0);
+    });
+
+    /**
+     * §13.2: a codex job hits a limit with the policy asking before a switch to pi. The reset (2 h) is past the policy's
+     * wait bound (15 min) — so the decision is a fallback — and before the request's expiry (24 h).
+     */
+    async function askScenario(promptText: string) {
+      const prompts: string[] = [];
+      const reset = new Date(c.h.clock.now().getTime() + 2 * 3600_000).toISOString();
+      const pi = new FakeRuntimeAdapter({
+        runtime: 'pi',
+        script: (prompt) => {
+          prompts.push(`pi:${prompt}`);
+          return [{ kind: 'summary', text: 'finished on pi' }];
+        },
+      });
+      await c.newWorker({
+        fake: { script: limitedScript(() => reset, { limits: 1 }, prompts) },
+        capabilities: capsCodexPi(),
+        extraAdapters: { pi },
+        features: FEATURES,
+      });
+      await setPolicy({
+        mode: 'auto',
+        maxWaitHours: 0.25,
+        fallbacks: [{ runtime: 'pi' }],
+        allowPaidFallback: false,
+        askBeforeSwitch: true,
+      });
+      const job = await c.submit(jobSpec({ prompt: promptText }));
+      await expect.poll(() => c.state(job), { timeout: T }).toBe('PAUSED');
+      const pending = async () =>
+        (await c.admin.req('GET', '/approvals?status=pending'))
+          .json<{
+            items: {
+              id: string;
+              jobId: string;
+              action: string;
+              kind: string;
+              summary: string;
+              runtimeSwitch: {
+                limitedRuntime: string | null;
+                resetAt: string | null;
+                to: string[];
+                handoff: { fromRuntime: string; lastMessage?: string } | null;
+              } | null;
+            }[];
+          }>()
+          .items.filter((a) => a.jobId === job);
+      await expect.poll(async () => (await pending()).length, { timeout: T }).toBe(1);
+      const [request] = await pending();
+      if (request === undefined) throw new Error('no switch request');
+      return { job, reset, prompts, request, pending };
+    }
+
+    it('ask before switching: the job waits, an approval card opens; approving continues on the fallback with the handoff', async () => {
+      const { job, reset, prompts, request } = await askScenario('asks before a switch');
+      // Waits for the reset (the wait path), not resuming.
+      const d = await detail(job);
+      expect(d.pause).toMatchObject({ cause: 'usage_limit', status: 'paused' });
+      expect(Date.parse(d.pause?.resumeAt ?? '')).toBeGreaterThanOrEqual(Date.parse(reset));
+      expect(d.transitions.find((t) => t.trigger === 'pause_confirmed')?.reason).toContain(
+        'if a person approves, continuing on Pi',
+      );
+      expect(
+        (d.pause as unknown as { switchRequest: { id: string; status: string; to: string[] } }).switchRequest,
+      ).toMatchObject({ id: request.id, status: 'pending', to: ['Pi'] });
+      // The card: the limit, the target and the handoff of the stopped runtime.
+      expect(request).toMatchObject({
+        action: 'runtime.fallback',
+        kind: 'in_run',
+        runtimeSwitch: {
+          limitedRuntime: 'codex',
+          resetAt: reset,
+          to: ['Pi'],
+          handoff: { fromRuntime: 'codex', lastMessage: 'first half done' },
+        },
+      });
+      expect(request.summary).toContain('Continue this job on Pi');
+      expect(prompts.some((p) => p.startsWith('pi:'))).toBe(false);
+
+      const res = await c.admin.req('POST', `/approvals/${request.id}/approve`, {});
+      expect(res.statusCode, res.body).toBe(200);
+      await expect.poll(() => c.state(job), { timeout: T }).toBe('SUCCEEDED');
+      const after = await detail(job);
+      expect(after.attempts).toHaveLength(1);
+      expect(after.orchestration.runs[0]?.runtimeChoice).toMatchObject({ runtime: 'pi' });
+      const piPrompt = prompts.find((p) => p.startsWith('pi:')) ?? '';
+      expect(piPrompt).toContain('asks before a switch');
+      expect(piPrompt).toContain('Handoff from the previous runtime of this same job (Codex)');
+      expect(piPrompt).toContain('It continues now with Pi, in the same workspace');
+      const audit = await c.h.db.pool.query<{ action: string }>(
+        "SELECT action FROM audit_events WHERE action LIKE 'job.usage_limit.%' AND target = $1 ORDER BY id",
+        [`job:${job}`],
+      );
+      expect(audit.rows.map((r) => r.action)).toEqual([
+        'job.usage_limit.switch_requested',
+        'job.usage_limit.wait',
+        'job.usage_limit.switch_approved',
+      ]);
+    });
+
+    it('ask before switching: rejecting keeps the job waiting; at the reset it resumes on its own runtime', async () => {
+      const { job, reset, prompts, request } = await askScenario('rejects the switch');
+      const res = await c.admin.req('POST', `/approvals/${request.id}/deny`, { reason: 'wait for Codex' });
+      expect(res.statusCode, res.body).toBe(200);
+      await new Promise((r) => setTimeout(r, 1_000));
+      expect(await c.state(job)).toBe('PAUSED');
+      const d = await detail(job);
+      expect(d.pause).toMatchObject({ status: 'paused', usageLimit: { switch: 'rejected' } });
+      await advance(Date.parse(reset) - c.h.clock.now().getTime() + 120_000);
+      await expect.poll(() => c.state(job), { timeout: T }).toBe('SUCCEEDED');
+      expect(prompts.some((p) => p.startsWith('pi:'))).toBe(false);
+      expect((await detail(job)).orchestration.runs[0]?.runtimeChoice?.runtime ?? 'codex').toBe('codex');
+    });
+
+    it('ask before switching: nobody decides and the limit resets first — the request is withdrawn', async () => {
+      const { job, reset, prompts, request } = await askScenario('nobody decides');
+      await advance(Date.parse(reset) - c.h.clock.now().getTime() + 120_000);
+      await expect.poll(() => c.state(job), { timeout: T }).toBe('SUCCEEDED');
+      expect(prompts.some((p) => p.startsWith('pi:'))).toBe(false);
+      const st = await c.h.db.pool.query<{ status: string; decision_reason: string | null }>(
+        'SELECT status, decision_reason FROM approval_requests WHERE id = $1',
+        [request.id],
+      );
+      expect(st.rows[0]?.status).toBe('cancelled');
     });
 
     it('an older worker (no parking): requeued until the reset, or at once onto a fallback', async () => {
@@ -277,6 +406,28 @@ describeIntegration(
       const d = await detail(job);
       expect(d.attempts).toHaveLength(2);
       expect(d.orchestration.runs.map((r) => r.runtimeChoice?.runtime)).toContain('pi');
+
+      // §13.2: "ask before switching" on, but the attempt could not park (no PAUSED job to ask about): it never
+      // switches unasked — it waits for the reset instead, and no approval is opened.
+      await setPolicy({
+        mode: 'fallback',
+        maxWaitHours: 6,
+        fallbacks: [{ runtime: 'pi' }],
+        allowPaidFallback: false,
+        askBeforeSwitch: true,
+      });
+      // Past the previous limit first: while codex is limited a new job is simply placed on pi from the start.
+      await advance(3600_000 + 120_000);
+      state.limits = 1;
+      const held = await c.submit(jobSpec({ prompt: 'held for the reset' }));
+      await expect.poll(() => c.state(held), { timeout: T }).toBe('RETRY_WAIT');
+      const asked = await c.h.db.pool.query('SELECT 1 FROM approval_requests WHERE job_id = $1', [held]);
+      expect(asked.rowCount).toBe(0);
+      await advance(3600_000 + 120_000);
+      await expect.poll(() => c.state(held), { timeout: T }).toBe('SUCCEEDED');
+      expect(
+        (await detail(held)).orchestration.runs.map((r) => r.runtimeChoice?.runtime ?? 'codex'),
+      ).not.toContain('pi');
     });
 
     it('paid-fallback guard and budget guard', async () => {

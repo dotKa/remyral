@@ -243,6 +243,15 @@ describe('p11-usage-limit-fallback: worker parks on a usage limit', { timeout: 6
       paused: { cause: 'usage_limit', resume: 'session' },
     });
     expect((r?.paused as { approvalId?: string }).approvalId).toBeUndefined();
+    // §13.2: the handoff goes with the pause (the master shows it on the switch approval).
+    expect(r?.paused).toMatchObject({
+      handoff: {
+        fromRuntime: 'codex',
+        plan: '[x] Write the first half\n[ ] Write the second half',
+        lastMessage: 'half way there',
+      },
+    });
+    expect((r?.paused as { handoff: { changes: string } }).handoff.changes).toMatch(/progress\.txt/);
     expect(['subscription', 'api_credential']).toContain(
       (r?.error as { usageLimit: { scope: string } }).usageLimit.scope,
     );

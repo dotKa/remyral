@@ -29,10 +29,11 @@ import { SecurityPolicyService, securityPolicyRoutes } from './security-policy/i
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { buildApp, type RoutePlugin } from './app.js';
 import { ApprovalService, approvalRoutes, ProjectPolicyStore } from './approvals/index.js';
+import type { SwitchDecisionHook } from './approvals/service.js';
 import { requestJson as approvalRequestJson } from './approvals/routes.js';
 import { ApprovalPauseService } from './approvals/pause.js';
 import { approvalPauseRoutes } from './approvals/pause-routes.js';
-import { UsageLimitService } from './usage-limits/service.js';
+import { type SwitchApprovals, UsageLimitService } from './usage-limits/service.js';
 import { RuntimeAccountService } from './runtime-accounts/service.js';
 import { AccountSwitchService } from './runtime-accounts/switch.js';
 import { runtimeAccountRoutes } from './runtime-accounts/routes.js';
@@ -1297,6 +1298,8 @@ export async function createMasterApp(deps: MasterDeps): Promise<FastifyInstance
     securityPolicy,
     gateHook: () => gitflow,
     pauseHook: () => approvalPause,
+    // p11-usage-limit-fallback §13.2: "continue on another runtime?" requests move the usage-limit pause.
+    switchHook: (): SwitchDecisionHook => usageLimits,
   });
   const gf = deps.gitflow ?? {};
   // Live map: `default` from the key file, `panel` added/replaced/removed by Settings → Integrations (p5-github-connect).
@@ -1687,6 +1690,8 @@ export async function createMasterApp(deps: MasterDeps): Promise<FastifyInstance
       void orchestrator?.dispatch(jobId).catch(() => undefined);
     },
     accounts: () => runtimeAccounts,
+    // p11-usage-limit-fallback §13.2: "ask before switching runtime".
+    approvals: (): SwitchApprovals => approvals,
   });
   // p13-runtime-accounts: "Hesabı değiştir" — pin / resume / pause-and-resume with another account.
   const accountSwitch = new AccountSwitchService({

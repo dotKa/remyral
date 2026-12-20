@@ -101,6 +101,12 @@ export const UsageLimitPolicy = z
     fallbacks: z.array(UsageLimitFallback).max(USAGE_LIMIT_BOUNDS.maxFallbacks),
     /** Fallbacks that bill per token (an API-key profile, a machine whose runtime uses an API key) may run. */
     allowPaidFallback: z.boolean(),
+    /**
+     * §13.2: before a parked job continues on another runtime, a person approves it (an approval card with the limit,
+     * the target runtime and the handoff); until then — and after a rejection or expiry — the job waits for the reset.
+     * Absent (stored policies of older masters) = `false`: the switch is automatic.
+     */
+    askBeforeSwitch: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -125,6 +131,39 @@ export const USAGE_LIMIT_DEFAULT_POLICY: UsageLimitPolicy = {
 };
 
 export type UsageLimitAction = 'wait' | 'fallback' | 'fail';
+
+/**
+ * §13.2: whether a decided fallback of a parked attempt waits for a person's approval first — only when the policy
+ * asks for it, the attempt is parked on its machine (the workspace is kept) and the switch goes to another runtime
+ * (another account of the same runtime is not a runtime switch).
+ */
+export function asksBeforeSwitch(
+  policy: Pick<UsageLimitPolicy, 'askBeforeSwitch'>,
+  input: { readonly action: UsageLimitAction; readonly parked: boolean; readonly accountSwitch: boolean },
+): boolean {
+  return (
+    policy.askBeforeSwitch === true && input.action === 'fallback' && input.parked && !input.accountSwitch
+  );
+}
+
+/** §13.1 / §13.2: the approval action of a runtime switch after a usage limit. */
+export const RUNTIME_FALLBACK_ACTION = 'runtime.fallback';
+
+/**
+ * §13.1: what the stopped runtime leaves for the next one — reported with the pause (`JOB_RESULT.paused.handoff`) and
+ * shown on the switch approval. Worker-built, redacted, bounded; untrusted text (shown as text, fenced for agents).
+ */
+export const RuntimeHandoff = z.object({
+  /** The runtime that stopped. */
+  fromRuntime: RuntimeKind,
+  /** `git diff --stat` of the worktree against the attempt's base commit (repository jobs). */
+  changes: z.string().max(4000).optional(),
+  /** Its last TODO list: `[x]` finished, `[ ]` open steps (one per line). */
+  plan: z.string().max(2500).optional(),
+  /** Its last assistant message (never the provider's limit text). */
+  lastMessage: z.string().max(2000).optional(),
+});
+export type RuntimeHandoff = z.infer<typeof RuntimeHandoff>;
 
 /**
  * What to do when a job hits a usage limit (pure): `fail` → fail; `wait` → wait; `fallback` → fall back when a

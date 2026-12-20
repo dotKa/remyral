@@ -101,6 +101,23 @@ const ApprovalRequestBody = z.object({
   details: ApprovalDetailsBody.nullable(),
   hints: ApprovalHintsBody.nullable(),
   headline: ApprovalHeadlineBody,
+  /** p11-usage-limit-fallback §13.2 (additive): the facts of a `runtime.fallback` request (null otherwise). */
+  runtimeSwitch: z
+    .object({
+      limitedRuntime: z.string().nullable(),
+      resetAt: z.string().nullable(),
+      to: z.array(z.string()),
+      workerId: z.string(),
+      handoff: z
+        .object({
+          fromRuntime: z.string(),
+          changes: z.string().optional(),
+          plan: z.string().optional(),
+          lastMessage: z.string().optional(),
+        })
+        .nullable(),
+    })
+    .nullable(),
 });
 
 const DecisionBody = z.object({
@@ -151,6 +168,7 @@ export function requestJson(r: ApprovalRequestRecord): z.infer<typeof ApprovalRe
     staleAt: iso(r.staleAt),
     pauseRequestedAt: iso(r.pauseRequestedAt),
     jobPaused: r.jobState === 'PAUSED',
+    runtimeSwitch: r.runtimeSwitch === null ? null : { ...r.runtimeSwitch, to: [...r.runtimeSwitch.to] },
   };
 }
 

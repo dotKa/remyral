@@ -19,6 +19,11 @@ export interface UsageLimitPolicy {
   readonly maxWaitHours: number;
   readonly fallbacks: readonly UsageLimitFallback[];
   readonly allowPaidFallback: boolean;
+  /**
+   * p11-usage-limit-fallback §13.2: before a parked job continues on another runtime a person approves it (an approval
+   * card); until then — and after a rejection — the job waits for the reset. False on older masters.
+   */
+  readonly askBeforeSwitch: boolean;
 }
 
 export interface FallbackFacts {
@@ -73,6 +78,7 @@ export const DEFAULT_USAGE_LIMIT_POLICY: UsageLimitPolicy = {
   maxWaitHours: 6,
   fallbacks: [],
   allowPaidFallback: false,
+  askBeforeSwitch: false,
 };
 
 export function parsePolicy(v: unknown): UsageLimitPolicy {
@@ -92,6 +98,7 @@ export function parsePolicy(v: unknown): UsageLimitPolicy {
     maxWaitHours: typeof o.maxWaitHours === 'number' ? o.maxWaitHours : 6,
     fallbacks,
     allowPaidFallback: o.allowPaidFallback === true,
+    askBeforeSwitch: o.askBeforeSwitch === true,
   };
 }
 

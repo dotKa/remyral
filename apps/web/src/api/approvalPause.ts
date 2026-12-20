@@ -30,7 +30,19 @@ export interface UsageLimitPause {
   readonly store: string | null;
   readonly model: string | null;
   readonly action: 'wait' | 'fallback' | null;
+  /** p11-usage-limit-fallback §13.2: the runtime switch question of this pause and how it ended (null: not asked). */
+  readonly switch: 'asked' | 'approved' | 'rejected' | 'expired' | 'withdrawn' | 'not_applied' | null;
 }
+
+/** §13.2: the "continue on another runtime?" request of a usage-limit pause. */
+export interface PauseSwitchRequest {
+  readonly id: string;
+  readonly status: string;
+  readonly expiresAt: string;
+  readonly to: readonly string[];
+}
+
+const SWITCH_OUTCOMES = ['asked', 'approved', 'rejected', 'expired', 'withdrawn', 'not_applied'] as const;
 
 export interface JobPauseView {
   readonly id: string;
@@ -59,6 +71,8 @@ export interface JobPauseView {
   readonly blockedReason: string | null;
   readonly endedAt: string | null;
   readonly endReason: string | null;
+  /** p11-usage-limit-fallback §13.2 (null: none asked / older master). */
+  readonly switchRequest: PauseSwitchRequest | null;
 }
 
 type Opts = Omit<RequestOptions, 'body'>;
@@ -109,6 +123,7 @@ export function parsePause(v: unknown): JobPauseView | null {
             store: text(ul, 'store'),
             model: text(ul, 'model'),
             action: ul.action === 'wait' || ul.action === 'fallback' ? ul.action : null,
+            switch: SWITCH_OUTCOMES.find((x) => x === ul.switch) ?? null,
           },
     requestId,
     action: text(o, 'action') ?? '',
@@ -127,6 +142,22 @@ export function parsePause(v: unknown): JobPauseView | null {
     blockedReason: text(o, 'blockedReason'),
     endedAt: text(o, 'endedAt'),
     endReason: text(o, 'endReason'),
+    switchRequest: parseSwitchRequest(o.switchRequest),
+  };
+}
+
+function parseSwitchRequest(v: unknown): PauseSwitchRequest | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const id = text(o, 'id');
+  const status = text(o, 'status');
+  const expiresAt = text(o, 'expiresAt');
+  if (id === null || status === null || expiresAt === null) return null;
+  return {
+    id,
+    status,
+    expiresAt,
+    to: Array.isArray(o.to) ? o.to.filter((x): x is string => typeof x === 'string').slice(0, 8) : [],
   };
 }
 

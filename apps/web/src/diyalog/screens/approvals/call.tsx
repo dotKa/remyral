@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from 'react';
 import { formatCommand, guessShell, oneLine, splitCommand } from '@remyral/protocol/approval-details';
 import type { ApprovalDetails, ApprovalHeadline, ApprovalHints } from '../../../api/approvalDetails';
-import type { ApprovalRequest, Risk } from '../../../api/approvals';
+import type { ApprovalRequest, Risk, RuntimeSwitch } from '../../../api/approvals';
 import { cx } from '../../../components/ui';
 import { actionLabel } from '../../../screens/approvals/actionLabel';
 import { COLLAPSE_LINES } from '../../../screens/approvals/call';
@@ -10,7 +10,9 @@ import { DyCopy } from '../kit';
 import { Pill } from '../parts';
 import type { Tone } from '../../tone';
 import { messagesFor, type Messages } from '@remyral/i18n';
-import { useT } from '../../../i18n/I18nProvider';
+import { useFormat, useT } from '../../../i18n/I18nProvider';
+import { runtimeDisplayName } from '../../RuntimeMark';
+import { DATE_TIME_NUMERIC } from '../../common/time';
 
 /**
  * p12-diyalog-w2: the readable approval call in the Diyalog language (the classic `ApprovalCall` rules, same
@@ -35,6 +37,7 @@ const ACTION_KEY: Readonly<Record<string, ActionKey>> = {
   'runtime.dangerous_tool': 'runtimeDangerousTool',
   'job.budget_increase': 'jobBudgetIncrease',
   'machine.admin': 'machineAdmin',
+  'runtime.fallback': 'runtimeFallback',
 };
 
 /** An approval action in `t`'s language (p14-mcp-core: `tool.mcp`); unknown actions keep the classic label. */
@@ -378,6 +381,71 @@ export function ReadableCall(props: {
           <Raw summary={props.summary} />
         </div>
       </details>
+    </div>
+  );
+}
+
+/**
+ * p11-usage-limit-fallback §13.2: the "continue on another runtime?" card body — the limit and its reset, where the job
+ * would continue, and what the stopped runtime left (files changed so far, plan steps, its last message). The handoff
+ * is the machine's text: shown as text, labelled unverified.
+ */
+export function RuntimeSwitchCall(props: { readonly facts: RuntimeSwitch }): ReactNode {
+  const c = useT().needs.call;
+  const fmt = useFormat();
+  const f = props.facts;
+  const name = (r: string): string => runtimeDisplayName(r);
+  const reset = f.resetAt === null ? Number.NaN : Date.parse(f.resetAt);
+  const h = f.handoff;
+  const block =
+    'm-0 max-h-48 overflow-auto rounded-[10px] border border-dy-line bg-dy-sunk p-3 font-dy-mono text-[0.78125rem] whitespace-pre-wrap [overflow-wrap:anywhere]';
+  return (
+    <div className="grid gap-3" data-testid="runtime-switch-call">
+      <ul className="m-0 grid list-none gap-1 p-0 text-[0.875rem]">
+        {f.limitedRuntime === null ? null : (
+          <li className="font-bold">{c.switchLimit({ runtime: name(f.limitedRuntime) })}</li>
+        )}
+        <li>
+          {Number.isNaN(reset)
+            ? c.switchResetUnknown
+            : c.switchReset({ at: fmt.dateWith(reset, DATE_TIME_NUMERIC) })}
+        </li>
+        {f.to.length === 0 ? null : (
+          <li data-testid="runtime-switch-to">{c.switchTo({ runtimes: f.to.join(' / ') })}</li>
+        )}
+      </ul>
+      {h === null ? (
+        <p className="m-0 text-[0.8125rem] text-dy-muted">{c.switchNoHandoff}</p>
+      ) : (
+        <div className="grid gap-2" data-testid="runtime-switch-handoff">
+          <h4 className="m-0 text-[0.8125rem] font-bold text-dy-muted">{c.switchHandoff}</h4>
+          <div className="grid gap-1">
+            <span className="text-[0.78125rem] font-bold">{c.switchChanges}</span>
+            <pre className={block} data-testid="runtime-switch-changes">
+              {h.changes === null || h.changes === 'no changes' ? c.switchNoChanges : h.changes}
+            </pre>
+          </div>
+          {h.plan === null ? null : (
+            <div className="grid gap-1">
+              <span className="text-[0.78125rem] font-bold">{c.switchPlan}</span>
+              <pre className={block} data-testid="runtime-switch-plan">
+                {h.plan}
+              </pre>
+            </div>
+          )}
+          {h.lastMessage === null ? null : (
+            <div className="grid gap-1">
+              <span className="text-[0.78125rem] font-bold">{c.switchLast}</span>
+              <blockquote
+                className="m-0 rounded-[10px] bg-dy-sunk px-3.5 py-2.5 text-[0.875rem] [overflow-wrap:anywhere]"
+                data-testid="runtime-switch-last"
+              >
+                {h.lastMessage}
+              </blockquote>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

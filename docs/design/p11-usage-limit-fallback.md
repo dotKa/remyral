@@ -280,23 +280,36 @@ work; and nobody can look at the state before the switch.
 - **Unchanged:** a resume that continues the runtime's own session gets only the note (the session has its history);
   approval and worker-restart resumes keep their own notes.
 
-### 13.2 Part B — "ask before switching runtime" (follow-up change, planned)
+### 13.2 Part B — "ask before switching runtime" (shipped)
 
-- **Policy.** `UsageLimitPolicy.askBeforeSwitch` (optional boolean, default `false` = today's automatic behaviour) in
-  the project policy and the workspace default (same card, same step-up and audit); stored JSON without the field
-  reads as `false`.
-- **Data flow.** The worker sends the part A facts with the pause (`JOB_RESULT.paused.handoff`, additive, bounded,
-  redacted); the master keeps them on the pause (`job_pauses.handoff jsonb`, new additive migration). In the inbox,
-  `action = fallback` + parked + `askBeforeSwitch` (and not a same-runtime account switch) records the pause as a
-  **wait** (`status paused`, `resume_at` = the reset + jitter, `resume_options` empty) plus the stored fallback list,
-  and opens an approval request (new action `runtime.fallback`, risk medium, the existing approval-card system and
-  notifications; the card shows the limit, the target runtime, the diff stat, the finished plan steps and the last
-  message as data, with a link to the job page).
-- **Decisions.** Approve → the pause becomes `resuming` with the stored fallbacks (the orchestrator's resume-paused
-  path, unchanged) and the new runtime gets the part A handoff. Reject → nothing moves: the job keeps waiting for the
-  reset (the existing wait path). Expiry (the rule's `expiresInSec`, clamped to the pause retention) = reject. When
-  the reset comes first, the job resumes on its own runtime and the request is cancelled as stale (existing staleness
-  conventions, `approval.cancel`). Audited `job.usage_limit.switch_requested` / `_approved` / `_rejected`.
-- **Why separate:** it needs a protocol field, a migration, a new approval action and a PAUSED-job approval kind in
-  the approval service (staleness, expiry, listing), the policy card, the approval card and i18n — each with tests
-  that need the integration stack.
+- **Policy.** `UsageLimitPolicy.askBeforeSwitch` (optional boolean, default `false` = the automatic behaviour) in the
+  project policy and the workspace default (same card, same step-up and audit); stored JSON without the field reads as
+  `false`; the API always returns it. No per-job option. The question applies to the policy's fallbacks and to a job's
+  own `spec.fallbacks`, never to a same-runtime account switch (p13). `asksBeforeSwitch()` (protocol) is the rule.
+- **Data flow.** The worker sends the part A facts with the pause (`JOB_RESULT.paused.handoff`, `RuntimeHandoff`:
+  additive, bounded, redacted). Migration 0225 (additive): `job_pauses.handoff jsonb`, `job_pauses.switch_request_id`
+  (→ `approval_requests`, only on a `usage_limit` pause), `job_pauses.switch_options jsonb`, and `runtime.fallback`
+  in the approval action check. In the inbox, `action = fallback` + parked + `askBeforeSwitch` records the pause as a
+  **wait** (`status paused`, `resume_at` = the reset + jitter, `resume_options` empty, `usage_limit.switch = asked`),
+  keeps the would-be resume options in `switch_options` and opens the request in the same transaction. An attempt
+  that could not park (an older worker) cannot carry the question: with the option on it **waits** (requeued until
+  the reset) instead of switching unasked.
+- **The request.** `ApprovalService.openSwitchWithin`: kind `in_run` with `pause_requested_at` set (it applies while
+  the job is PAUSED under the same attempt/epoch: the p10 staleness rules), requested by `system`, approval key
+  `runtime-fallback:<epoch>`, action `runtime.fallback` (platform default `require_approval`, role operator, no
+  step-up, risk medium, 24 h; the floor is the same, and neither autonomy nor auto mode can grant it — the question is
+  the owner's own choice). Expiry = min(the rule's expiry, the reset), at least 60 s. A project rule `deny` means no
+  card: the job just waits (audited `switch_requested` outcome `denied`). The card (`GET /approvals`) carries
+  `runtimeSwitch` (limited runtime, reset, target runtime names, the handoff) — machine text, rendered as text.
+- **Decisions.** The closure of a system `runtime.fallback` request never goes to a worker: `deliver()` hands it to
+  `SwitchDecisionHook` (the usage-limit service) inside the deciding transaction. The p10 `pauseHook` is not used
+  because `job_pauses_cause_request` forbids `request_id` on a usage-limit pause. Approve → the pause becomes
+  `resuming` with `switch_options` (the orchestrator's resume path, unchanged) and the new runtime gets the part A
+  handoff. Reject / expiry → nothing moves: the job keeps waiting for the reset. When the reset comes first,
+  `#dueWaits` cancels the request (`approval.cancel`, "the usage limit reset first") before resuming on the job's
+  own runtime. Approved after the job moved on → `not_applied`. Audited `job.usage_limit.switch_requested` /
+  `_approved` / `_rejected` / `_expired` / `_withdrawn`.
+- **Console.** Policy card and workspace default: one checkbox. Approvals: a "Runtime switch" body (limit, reset,
+  target, files changed, plan steps, last message). Job page pause card: "waiting for an approval to continue on …"
+  with a link to the card, or the rejected / expired note.
+- **Rollout.** Needs the new worker for the handoff on the card (older workers: the card says no handoff was sent).

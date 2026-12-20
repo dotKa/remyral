@@ -20,6 +20,13 @@ Release tooling reads the notes of a release from its section here (falling back
   the finished ones marked, its last message (never the provider's limit text) and the earlier progress — fenced as
   untrusted data and bounded to 16 KiB. The facts are kept with the parked attempt; no master change
   (docs/design/p11-usage-limit-fallback.md §13.1).
+- Usage limits: an optional "Ask before switching runtime" setting in the project usage-limit policy and the workspace
+  default (off by default). When on, a job that would move to a fallback runtime after a usage limit waits for the
+  reset instead and opens an approval card (`runtime.fallback`) showing the limit, the target runtime and the handoff
+  (files changed, plan steps, last message). Approve: it continues on the fallback in the same workspace at once.
+  Reject or expiry: it keeps waiting for the reset. If the reset comes first, the card is withdrawn. Autonomy and auto
+  mode cannot grant it. The job page's pause card links to the open card. Needs migration 0225 and, for the handoff on
+  the card, the new worker (docs/design/p11-usage-limit-fallback.md §13.2).
 
 ### Fixed
 

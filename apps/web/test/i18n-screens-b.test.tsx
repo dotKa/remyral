@@ -137,7 +137,13 @@ describe('runtime limit words (no English leaks in Turkish, natural English)', (
     expect(line).not.toMatch(/limiti|sıfırlanır|çalışma/);
     expect(
       describePolicy(
-        { mode: 'fallback', maxWaitHours: 2, fallbacks: [{ runtime: 'codex' }], allowPaidFallback: false },
+        {
+          mode: 'fallback',
+          maxWaitHours: 2,
+          fallbacks: [{ runtime: 'codex' }],
+          allowPaidFallback: false,
+          askBeforeSwitch: false,
+        },
         t,
       ),
     ).not.toMatch(/İş|yedek/);

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { RuntimeKind } from '@remyral/protocol';
+import { RuntimeHandoff, RuntimeKind } from '@remyral/protocol';
 import { z } from 'zod';
 import type { TrustedGitSnapshot } from '../sandbox/attempt-git.js';
 import { assertSafeSegment } from '../workspace/ids.js';
@@ -70,18 +70,10 @@ export type RestartFacts = z.infer<typeof RestartFacts>;
 
 /**
  * p11-usage-limit-fallback §13.1: what the previous runtime leaves for the next one after a usage limit or an account
- * switch — captured at park time, redacted and bounded; rendered as a fenced data block (`handoff.ts`).
+ * switch — captured at park time, redacted and bounded; rendered as a fenced data block (`handoff.ts`) and reported
+ * with the pause (`JOB_RESULT.paused.handoff`, §13.2: the switch approval shows it).
  */
-export const HandoffFacts = z.object({
-  /** The runtime that stopped (the one whose work this describes). */
-  fromRuntime: RuntimeKind,
-  /** `git diff --stat` of the worktree against the attempt's base commit (repository jobs). */
-  changes: z.string().max(4000).optional(),
-  /** The last TODO list (`[x]` finished / `[ ]` open steps), or the bounded raw list when it did not parse. */
-  plan: z.string().max(2500).optional(),
-  /** The previous runtime's last assistant message (never the provider's limit text). */
-  lastMessage: z.string().max(2000).optional(),
-});
+export const HandoffFacts = RuntimeHandoff;
 export type HandoffFacts = z.infer<typeof HandoffFacts>;
 
 export const ParkedRecord = z.object({

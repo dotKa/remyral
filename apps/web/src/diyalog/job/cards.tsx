@@ -393,6 +393,24 @@ export function PauseCard(props: JobCardProps): ReactNode {
     >
       <div className="grid gap-3">
         {blocked ? <Note tone="red">{p.blockedReason}</Note> : null}
+        {/* p11-usage-limit-fallback §13.2: a runtime switch waits for a person's approval. */}
+        {limit && p.switchRequest?.status === 'pending' ? (
+          <Note>
+            <span data-testid="pause-switch-pending">
+              {w.switchPending({ runtimes: p.switchRequest.to.join(' / ') || '—' })}{' '}
+              <Link
+                to={`/approvals/${encodeURIComponent(p.switchRequest.id)}`}
+                className="font-medium text-dy-teal-ink underline-offset-2 hover:underline"
+              >
+                {w.switchOpen}
+              </Link>
+            </span>
+          </Note>
+        ) : limit && p.usageLimit?.switch === 'rejected' ? (
+          <Note tone="muted">{w.switchRejected}</Note>
+        ) : limit && p.usageLimit?.switch === 'expired' ? (
+          <Note tone="muted">{w.switchExpired}</Note>
+        ) : null}
         {limit && p.resumeAt !== null && Date.parse(p.resumeAt) > Date.now() ? (
           <Countdown
             until={p.resumeAt}
