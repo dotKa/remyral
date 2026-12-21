@@ -4,7 +4,7 @@
 // every invocation appended to $FAKE_DOCKER_LOG. No container, image or network is ever touched.
 //
 // State knobs (set by the test before a run): users, dbHead, migrateTo{version→head}, unhealthy[image refs],
-// failMigrate, failBackup, wrongDigest, failDrill, failUp[services] (p17-host-actions).
+// failMigrate, failBackup, wrongDigest, failDrill, failUp[services] (p17-host-actions), dockerOs (try-it mode).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -88,7 +88,9 @@ function compose(rest) {
     case 'run': {
       if (tail.includes('migrate')) {
         if (state.failMigrate) return exit(1);
-        const manifest = readFileSync(join(projectDir, 'manifest.json'), 'utf8');
+        // A try-it trial of a source checkout (`remyral-ctl try up --from-source`) has no manifest.
+        const mf = join(projectDir, 'manifest.json');
+        const manifest = existsSync(mf) ? readFileSync(mf, 'utf8') : '';
         const head = /"migrationsHead": "(\d{4})"/.exec(manifest)?.[1] ?? '';
         state.dbHead = state.migrateTo?.[env.REMYRAL_VERSION] ?? head;
       }
@@ -135,6 +137,10 @@ function main() {
   switch (cmd) {
     case 'version':
       print('27.3.1');
+      return exit(0);
+    // `docker info --format {{.OperatingSystem}}` (install refuses Docker Desktop): state.dockerOs, default a Linux host.
+    case 'info':
+      print(state.dockerOs ?? 'Ubuntu 24.04.1 LTS');
       return exit(0);
     case 'compose':
       return compose(rest);

@@ -16,6 +16,10 @@
 #   remyral-ctl apply-pending   (root systemd units run it: requests the console signed — domain, update, rollback, backups)
 #   remyral-ctl backup-change show | cancel | confirm   (a recipient / off-site change the console asked for waits 72 h)
 #   remyral-ctl uninstall [--purge-data] [--yes] [--dry-run]
+#   remyral-ctl try up [--port N] [--project remyral-try…] [--data-dir DIR] [--version V] [--release-url URL | --bundle DIR]
+#   remyral-ctl try status | token | down | remove-data --confirm-delete
+#       TRY-IT MODE — a local trial on THIS machine at http://127.0.0.1:<port> (macOS / Linux / Windows in WSL 2, Docker
+#       Desktop or Docker Engine, no root, no domain, no TLS, no public port). Not for production: docs/ops/try-it-local.md
 #
 # Trust: every release manifest is Ed25519-signed by the vendor's offline release key (domain
 # `remyral-control-plane-release/v1`); the trusted public keys are compiled into this file by the release tool and,
@@ -23,9 +27,10 @@
 # them), so the registry cannot substitute content. A failed verification stops before anything is pulled or changed.
 #
 # Requirements: Linux (x86_64 / aarch64), root, Docker Engine >= 24 with the compose plugin >= 2.24, OpenSSL >= 3,
-# curl. Windows and macOS are not supported for the control plane (they are supported as worker machines).
+# curl. Windows and macOS are not supported for the control plane (they are supported as worker machines; `try` runs a
+# local trial there).
 #
-# Test hooks (scripts/test/selfhost-ctl.test.mjs; never needed in production): REMYRAL_CTL_ALLOW_NONROOT=1,
+# Test hooks (scripts/test/selfhost-ctl.test.mjs; never needed in production): REMYRAL_CTL_ALLOW_NONROOT=1, REMYRAL_CTL_OPENSSL,
 # REMYRAL_CTL_OS, REMYRAL_CTL_ARCH, REMYRAL_CTL_MEMINFO, REMYRAL_CTL_TRUST (space-separated keys), REMYRAL_CTL_BIN_DIR,
 # REMYRAL_CTL_SYSTEMD_DIR, REMYRAL_CTL_GATE_TRIES, REMYRAL_CTL_SLEEP, REMYRAL_CTL_DOMAIN_GATE_TRIES,
 # REMYRAL_CTL_ALIAS_GRACE (seconds), REMYRAL_CTL_ADDRESSES (space-separated), REMYRAL_CTL_FREE_KB (free disk, KiB).
@@ -49,8 +54,8 @@ REMYRAL_CTL_BUNDLE_VERSION=''
 
 readonly RELEASE_CONTEXT='remyral-control-plane-release/v1'
 readonly FEED_CONTEXT='remyral-control-plane-feed/v1'
-readonly PROJECT='remyral-prod'
-readonly PROXY_NETWORK_NAME='remyral-proxy'
+PROJECT='remyral-prod'
+PROXY_NETWORK_NAME='remyral-proxy'
 readonly KEEP_RELEASES=3
 readonly MIN_DOCKER='24.0.0'
 readonly MIN_COMPOSE='2.24.0'
@@ -106,10 +111,10 @@ run() {
 
 CMD="${1:-}"
 case "$CMD" in
-  install | upgrade | rollback | status | version | backup | drill | restore | doctor | setup-token | apply-pending | backup-change | uninstall | help) shift ;;
+  install | upgrade | rollback | status | version | backup | drill | restore | doctor | setup-token | apply-pending | backup-change | uninstall | try | help) shift ;;
   -h | --help) CMD=help ;;
   '' | -*) CMD=install ;;
-  *) die "unknown command '$CMD' (install | upgrade | rollback | status | version | backup | drill | restore | doctor | setup-token | apply-pending | backup-change | uninstall | help)" ;;
+  *) die "unknown command '$CMD' (install | upgrade | rollback | status | version | backup | drill | restore | doctor | setup-token | apply-pending | backup-change | uninstall | try | help)" ;;
 esac
 
 DRY=0
@@ -140,13 +145,21 @@ PURGE=0
 BACKUP_REASON='manual'
 BACKUP_ARG=''
 CHANGE_ACTION=''
+DATA_DIR_SET=0
+TRY_ACTION=''
+TRY_PORT=''
+TRY_PROJECT=''
+FROM_SOURCE=''
+DEV_MASTER_IMAGE=''
+DEV_WEB_IMAGE=''
+CONFIRM_DELETE=0
 
 need_arg() { if [ "$#" -lt 2 ] || [ -z "$2" ]; then die "$1 needs a value"; fi; }
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1 ;;
     --yes | -y) YES=1 ;;
-    --data-dir) need_arg "$@"; DATA_DIR="$2"; shift ;;
+    --data-dir) need_arg "$@"; DATA_DIR="$2"; DATA_DIR_SET=1; shift ;;
     --domain) need_arg "$@"; DOMAIN="$2"; shift ;;
     --tls) need_arg "$@"; TLS_MODE="$2"; shift ;;
     --email) need_arg "$@"; ACME_EMAIL="$2"; shift ;;
@@ -171,7 +184,21 @@ while [ "$#" -gt 0 ]; do
     --purge-data) PURGE=1 ;;
     --reason) need_arg "$@"; BACKUP_REASON="$2"; shift ;;
     --backup) need_arg "$@"; BACKUP_ARG="$2"; shift ;;
+    --port) need_arg "$@"; TRY_PORT="$2"; shift ;;
+    --project) need_arg "$@"; TRY_PROJECT="$2"; shift ;;
+    --from-source) need_arg "$@"; FROM_SOURCE="$2"; shift ;;
+    --master-image) need_arg "$@"; DEV_MASTER_IMAGE="$2"; shift ;;
+    --web-image) need_arg "$@"; DEV_WEB_IMAGE="$2"; shift ;;
+    --confirm-delete) CONFIRM_DELETE=1 ;;
     -h | --help) CMD=help ;;
+    up | down | token | remove-data)
+      [ "$CMD" = try ] && [ -z "$TRY_ACTION" ] || die "unknown option '$1' (remyral-ctl help)"
+      TRY_ACTION="$1"
+      ;;
+    status)
+      [ "$CMD" = try ] && [ -z "$TRY_ACTION" ] || die "unknown option '$1' (remyral-ctl help)"
+      TRY_ACTION=status
+      ;;
     show | cancel | confirm)
       [ "$CMD" = backup-change ] || die "unknown option '$1' (remyral-ctl help)"
       CHANGE_ACTION="$1"
@@ -180,6 +207,23 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+
+# Try-it mode (`remyral-ctl try`): its own compose project (always `remyral-try…`, so it can never touch a production
+# stack on the same host), its own proxy network, and a data directory in the user's home (no root).
+if [ "$CMD" = try ]; then
+  TRY_PROJECT="${TRY_PROJECT:-remyral-try}"
+  printf '%s' "$TRY_PROJECT" | grep -Eq '^remyral-try(-[a-z0-9]{1,20})?$' ||
+    die "--project must be remyral-try or remyral-try-<a-z0-9, up to 20> (got '$TRY_PROJECT')"
+  PROJECT="$TRY_PROJECT"
+  PROXY_NETWORK_NAME="$TRY_PROJECT-proxy"
+  if [ "$DATA_DIR_SET" = 0 ]; then
+    [ -n "${HOME:-}" ] || die "HOME is not set: pass --data-dir"
+    DATA_DIR="$HOME/.$TRY_PROJECT"
+  fi
+elif [ -n "$TRY_PORT$TRY_PROJECT$FROM_SOURCE$DEV_MASTER_IMAGE$DEV_WEB_IMAGE" ] || [ "$CONFIRM_DELETE" = 1 ]; then
+  die "--port, --project, --from-source, --master-image, --web-image and --confirm-delete are options of 'remyral-ctl try'"
+fi
+readonly PROJECT PROXY_NETWORK_NAME
 
 case "$DATA_DIR" in
   /*) ;;
@@ -328,6 +372,23 @@ set_env_value() { # set_env_value FILE KEY VALUE (replaces or appends; root-only
 
 # ---------------------------------------------------------------- trust and signatures
 
+# The OpenSSL binary (try-it mode may pick Homebrew's OpenSSL 3 on macOS, whose /usr/bin/openssl is LibreSSL without
+# Ed25519) and the Ed25519 verifier: OpenSSL 3, or Node.js (try-it mode only, when no OpenSSL 3 is found).
+OPENSSL_BIN="${REMYRAL_CTL_OPENSSL:-openssl}"
+VERIFY_WITH=openssl
+openssl() { command "$OPENSSL_BIN" "$@"; }
+# ed25519_verify PUBKEY_PEM DATA SIG — 0 when SIG is a valid Ed25519 signature of DATA.
+ed25519_verify() {
+  if [ "$VERIFY_WITH" = node ]; then
+    # shellcheck disable=SC2016 # JavaScript, not shell
+    node -e 'const c = require("node:crypto"), f = require("node:fs"), a = process.argv;
+      process.exit(c.verify(null, f.readFileSync(a[2]), c.createPublicKey(f.readFileSync(a[1])), f.readFileSync(a[3])) ? 0 : 1);' \
+      "$1" "$2" "$3" >/dev/null 2>&1
+  else
+    openssl pkeyutl -verify -pubin -inkey "$1" -rawin -in "$2" -sigfile "$3" >/dev/null 2>&1
+  fi
+}
+
 # The keys this run trusts: the installed list, else the test override, else the compiled-in list.
 trusted_keys() {
   if [ -s "$TRUST_FILE" ]; then tr '\n' ' ' <"$TRUST_FILE"
@@ -347,10 +408,7 @@ verify_signed() {
   for k in $keys; do
     printf '%s' "$k" | grep -Eq "$B64U_KEY_RE" || continue
     key_pem "$k" >"$WORK/key.pem" || continue
-    if openssl pkeyutl -verify -pubin -inkey "$WORK/key.pem" -rawin -in "$WORK/signed.bin" \
-      -sigfile "$WORK/sig.bin" >/dev/null 2>&1; then
-      return 0
-    fi
+    if ed25519_verify "$WORK/key.pem" "$WORK/signed.bin" "$WORK/sig.bin"; then return 0; fi
   done
   die "SIGNATURE CHECK FAILED for $(basename "$file"): not signed by a trusted Remyral release key — nothing was changed"
 }
@@ -471,7 +529,7 @@ check_prereqs() { # check_prereqs install|upgrade
   case "$os" in
     Linux) note "ok   Linux ($arch)" ;;
     Darwin | MINGW* | MSYS* | CYGWIN* | Windows*)
-      die "the control plane runs on Linux only — $os is not supported (Windows and macOS machines join as workers: Makineler → Makine ekle)" ;;
+      die "the control plane runs on Linux only — $os is not supported (Windows and macOS machines join as workers: Makineler → Makine ekle; to try Remyral on this computer: remyral-ctl try up — docs/ops/try-it-local.md)" ;;
     *) die "unsupported operating system: $os" ;;
   esac
   case "$arch" in x86_64 | amd64 | aarch64 | arm64) ;; *) problem "CPU architecture $arch (x86_64 or aarch64 needed)" ;; esac
@@ -484,6 +542,11 @@ check_prereqs() { # check_prereqs install|upgrade
   elif ver_ge "${dv%%[+~]*}" "$MIN_DOCKER"; then note "ok   Docker $dv"
   else problem "Docker $dv is too old (>= $MIN_DOCKER needed)"
   fi
+  # Docker Desktop (also on Linux) runs containers in a VM with its own networking and file sharing: not a production
+  # host. A local trial is `remyral-ctl try up`. Checked on install only (an existing host keeps upgrading).
+  [ "$1" != install ] || case "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null || true)" in
+    *'Docker Desktop'*) problem "Docker Desktop is not supported for the control plane (Docker Engine on a Linux server is; a local trial: remyral-ctl try up)" ;;
+  esac
   cv="$(docker compose version --short 2>/dev/null || true)"
   cv="${cv#v}"
   if [ -z "$cv" ]; then problem "the Docker compose plugin is missing (apt install docker-compose-plugin)"
@@ -2501,7 +2564,426 @@ cmd_uninstall() {
     out "Containers removed; $DATA_DIR is kept (re-install with: remyral-ctl install, or delete it with --purge-data)."
   fi
 }
-usage() { sed -n '2,26p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || out "remyral-ctl: see docs/ops/selfhost-install.md"; }
+# ---------------------------------------------------------------- try-it mode (remyral-ctl try)
+#
+# A LOCAL TRIAL of the control plane on this machine — not for production (docs/ops/try-it-local.md,
+# docs/design/try-it-local.md). The same signed release and images as `install` (signature and digests verified the same
+# way), started as the compose project `remyral-try…` with infra/selfhost/compose.try.yaml instead of
+# compose.selfhost.yaml: one port published on 127.0.0.1 only, plain http, keys generated inside a Docker volume, no
+# root, no domain, no TLS, no backups, no host applier. Works on macOS and Windows (WSL 2) with Docker Desktop and on
+# Linux with Docker Engine. `install` keeps refusing macOS, Windows and Docker Desktop.
+
+readonly TRY_DEFAULT_PORT=8787
+TRY_SOURCE=0
+
+try_dc() { # try_dc RELDIR ARGS… — docker compose of the trial
+  local rel="$1"
+  shift
+  docker compose -p "$PROJECT" --project-directory "$rel" --env-file "$STACK_ENV" --env-file "$RELEASE_ENV" \
+    -f "$rel/compose.yaml" -f "$rel/compose.try.yaml" "$@"
+}
+try_dc_show() { printf 'docker compose -p %s --project-directory %s --env-file %s --env-file %s -f %s -f %s' \
+  "$PROJECT" "$1" "$STACK_ENV" "$RELEASE_ENV" "$1/compose.yaml" "$1/compose.try.yaml"; }
+try_url() { printf 'http://127.0.0.1:%s' "$TRY_PORT"; }
+try_not_for_production() {
+  out ''
+  out '  ========================================================================'
+  out '  TRY-IT MODE: a local trial on this machine only. NOT FOR PRODUCTION.'
+  out '  Plain http on 127.0.0.1 (no TLS, not reachable from other machines),'
+  out '  data in local Docker volumes, no backups. For real use install the'
+  out '  control plane on a Linux server: docs/ops/selfhost-install.md'
+  out '  ========================================================================'
+}
+# The port: --port, else the one this trial was started with, else 8787.
+try_resolve_port() {
+  [ -n "$TRY_PORT" ] || TRY_PORT="$(env_value "$STACK_ENV" REMYRAL_TRY_PORT)"
+  TRY_PORT="${TRY_PORT:-$TRY_DEFAULT_PORT}"
+  if ! printf '%s' "$TRY_PORT" | grep -Eq '^[1-9][0-9]{3,4}$' || [ "$TRY_PORT" -lt 1024 ] || [ "$TRY_PORT" -gt 65535 ]; then
+    die "--port must be a number from 1024 to 65535 (got '$TRY_PORT')"
+  fi
+}
+# A data directory of this trial (refuses to work on — or delete — anything else).
+try_own_dir() {
+  [ -f "$STACK_ENV" ] || return 1
+  [ "$(env_value "$STACK_ENV" REMYRAL_ENV)" = try ] && [ "$(env_value "$STACK_ENV" REMYRAL_PROJECT)" = "$PROJECT" ]
+}
+# The verifier for signatures: OpenSSL 3 (PATH, then Homebrew's openssl@3), else Node.js >= 18.
+try_pick_verifier() {
+  local c v nv candidates='openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl'
+  # Test hook: REMYRAL_CTL_OPENSSL names the only candidate.
+  [ -z "${REMYRAL_CTL_OPENSSL:-}" ] || candidates="$REMYRAL_CTL_OPENSSL"
+  for c in $candidates; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    v="$("$c" version 2>/dev/null || true)"
+    case "$v" in
+      'OpenSSL 3.'* | 'OpenSSL 4.'*)
+        OPENSSL_BIN="$c"
+        VERIFY_WITH=openssl
+        note "ok   ${v%% (*} (release signatures)"
+        return 0
+        ;;
+    esac
+  done
+  if command -v node >/dev/null 2>&1; then
+    nv="$(node -p 'process.versions.node' 2>/dev/null || true)"
+    if [ -n "$nv" ] && ver_ge "$nv" 18.0.0; then
+      VERIFY_WITH=node
+      note "ok   Node.js $nv (release signatures; no OpenSSL 3 found)"
+      return 0
+    fi
+  fi
+  return 1
+}
+try_prereqs() {
+  local os arch dv cv
+  step "check prerequisites (try-it mode)"
+  os="${REMYRAL_CTL_OS:-$(uname -s)}"
+  arch="${REMYRAL_CTL_ARCH:-$(uname -m)}"
+  case "$os" in
+    Linux | Darwin) note "ok   $os ($arch)" ;;
+    MINGW* | MSYS* | CYGWIN* | Windows*)
+      die "on Windows run 'remyral-ctl try up' inside WSL 2 (e.g. Ubuntu) with Docker Desktop's WSL integration turned on" ;;
+    *) die "unsupported operating system: $os" ;;
+  esac
+  case "$arch" in x86_64 | amd64 | aarch64 | arm64) ;; *) problem "CPU architecture $arch (x86_64 or arm64 needed)" ;; esac
+  if [ "$(id -u)" = 0 ]; then warn "try-it mode needs no root; the trial's files will belong to root"; fi
+  command -v docker >/dev/null 2>&1 || die "Docker is not installed (Docker Desktop: https://docs.docker.com/desktop/)"
+  dv="$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)"
+  if [ -z "$dv" ]; then problem "the Docker daemon is not reachable (is Docker Desktop running?)"
+  elif ver_ge "${dv%%[+~]*}" "$MIN_DOCKER"; then note "ok   Docker $dv"
+  else problem "Docker $dv is too old (>= $MIN_DOCKER needed)"
+  fi
+  cv="$(docker compose version --short 2>/dev/null || true)"
+  cv="${cv#v}"
+  if [ -z "$cv" ]; then problem "Docker Compose v2 is missing"
+  elif ver_ge "${cv%%[+~]*}" "$MIN_COMPOSE"; then note "ok   Docker Compose $cv"
+  else problem "Docker Compose $cv is too old (>= $MIN_COMPOSE needed)"
+  fi
+  if [ "$TRY_SOURCE" = 0 ]; then
+    try_pick_verifier || problem "release signatures need OpenSSL 3 (macOS: brew install openssl@3) or Node.js >= 18"
+  fi
+  # Downloads and the health check.
+  if command -v curl >/dev/null 2>&1; then note "ok   curl"; else problem "curl is missing"; fi
+  # The port: free, unless this trial's own proxy holds it already.
+  if [ -z "$(container_of proxy)" ]; then
+    if (exec 3<>"/dev/tcp/127.0.0.1/$TRY_PORT") 2>/dev/null; then
+      problem "port $TRY_PORT on 127.0.0.1 is in use (pick another one with --port)"
+    else note "ok   port $TRY_PORT is free"
+    fi
+  fi
+  if [ "$PROBLEMS" -gt 0 ]; then die "$PROBLEMS prerequisite check(s) failed (see above)"; fi
+}
+try_validate_up() {
+  try_resolve_port
+  if [ -n "$FROM_SOURCE$DEV_MASTER_IMAGE$DEV_WEB_IMAGE" ]; then
+    if [ -z "$FROM_SOURCE" ] || [ -z "$DEV_MASTER_IMAGE" ] || [ -z "$DEV_WEB_IMAGE" ]; then
+      die "--from-source DIR, --master-image REF and --web-image REF go together (a trial of an unreleased local build)"
+    fi
+    [ -z "$BUNDLE_DIR$WANT_VERSION" ] || die "--from-source cannot be combined with --bundle / --version"
+    case "$FROM_SOURCE" in
+      /*) ;;
+      *) FROM_SOURCE="$(cd "$FROM_SOURCE" 2>/dev/null && pwd)" || die "--from-source: no such directory" ;;
+    esac
+    local f
+    for f in infra/coolify/compose.yaml infra/selfhost/compose.try.yaml infra/selfhost/try-proxy.yml; do
+      [ -f "$FROM_SOURCE/$f" ] || die "--from-source $FROM_SOURCE has no $f (a Remyral source checkout is needed)"
+    done
+    for f in "$DEV_MASTER_IMAGE" "$DEV_WEB_IMAGE"; do
+      printf '%s' "$f" | grep -Eq '^[a-z0-9][a-z0-9._/:@-]*$' || die "bad image reference '$f'"
+    done
+    TRY_SOURCE=1
+  fi
+  if [ -f "$STACK_ENV" ] && ! try_own_dir; then
+    die "$DATA_DIR is not the data directory of the trial $PROJECT (pick another --data-dir or --project)"
+  fi
+}
+# stack.env of the trial: created once (database / Redis passwords generated once, never printed); a re-run keeps
+# every line and changes only the port, the release URL (when given) and the trusted keys.
+try_write_env() {
+  local f="$STACK_ENV" t="$WORK/stack.env" base keys explicit_url=0 k
+  [ -n "$RELEASE_URL" ] && explicit_url=1
+  base="$(release_base)"
+  if [ -f "$f" ]; then cp "$f" "$t"
+  else
+    {
+      printf '# Remyral TRY-IT MODE (remyral-ctl try): a local trial on this machine, NOT FOR PRODUCTION.\n'
+      printf '# 0600: it holds the database and Redis passwords of the trial. remyral-ctl try remove-data deletes it.\n'
+    } >"$t"
+  fi
+  env_put "$t" REMYRAL_ENV try
+  env_put "$t" REMYRAL_PROJECT "$PROJECT"
+  # Only for the (unused) Traefik labels of compose.yaml; the trial is served on 127.0.0.1.
+  env_put "$t" REMYRAL_DOMAIN localhost
+  env_put "$t" PROXY_NETWORK "$PROXY_NETWORK_NAME"
+  env_put "$t" REMYRAL_TRY_PORT "$TRY_PORT"
+  [ -z "$REGISTRY" ] || env_put "$t" REMYRAL_REGISTRY "$REGISTRY"
+  if [ -n "$base" ]; then
+    if [ "$explicit_url" = 1 ]; then
+      env_put "$t" REMYRAL_RELEASE_URL "$base"
+      env_put "$t" UPDATE_FEED_URL "$base/feed.json"
+    else
+      env_default "$t" REMYRAL_RELEASE_URL "$base"
+      env_default "$t" UPDATE_FEED_URL "$base/feed.json"
+    fi
+  fi
+  keys="$(trust_csv)"
+  # The master verifies the worker release feed ("Add machine") with the same vendor keys.
+  if [ -n "$keys" ]; then env_put "$t" CONTROL_PLANE_RELEASE_KEYS "$keys"; fi
+  for k in POSTGRES_SUPERUSER_PASSWORD REMYRAL_DB_OWNER_PASSWORD REMYRAL_DB_APP_PASSWORD REDIS_PASSWORD; do
+    [ -n "$(env_value "$t" "$k")" ] || env_put "$t" "$k" "$(gen_secret)"
+  done
+  write_file "$f" 0600 <"$t"
+  rm -f "$t"
+}
+try_release_env() { # try_release_env RELDIR MASTER WEB VERSION TAG
+  printf '# Written by remyral-ctl try: the release of this trial.\n'
+  printf 'REMYRAL_VERSION=%s\n' "$4"
+  printf 'REMYRAL_RELEASE_TAG=%s\n' "$5"
+  printf 'REMYRAL_MASTER_IMAGE=%s\n' "$2"
+  printf 'REMYRAL_WEB_IMAGE=%s\n' "$3"
+  printf 'REMYRAL_PULL_POLICY=never\n'
+  printf 'REMYRAL_TRY_PROXY_FILE=%s\n' "$1/try-proxy.yml"
+}
+try_gate() { # try_gate MASTER_REF WEB_REF
+  local i m w status root url
+  url="$(try_url)"
+  i=0
+  while [ "$i" -lt "$GATE_TRIES" ]; do
+    i=$((i + 1))
+    GATE_FAILURES=''
+    m="$(health_of master)"; w="$(health_of web)"
+    [ "$m" = healthy ] || GATE_FAILURES="$GATE_FAILURES; master is $m"
+    [ "$w" = healthy ] || GATE_FAILURES="$GATE_FAILURES; web is $w"
+    [ "$(running_image master)" = "$1" ] || GATE_FAILURES="$GATE_FAILURES; master does not run $1"
+    [ "$(running_image web)" = "$2" ] || GATE_FAILURES="$GATE_FAILURES; web does not run $2"
+    status="$(curl -s --max-time 10 "$url/api/status" 2>/dev/null || true)"
+    printf '%s' "$status" | grep -q '"status": *"ok"' || GATE_FAILURES="$GATE_FAILURES; GET $url/api/status is not ok"
+    root="$(curl -s --max-time 10 "$url/" 2>/dev/null || true)"
+    printf '%s' "$root" | grep -q 'id="root"' || GATE_FAILURES="$GATE_FAILURES; GET $url/ does not serve the console"
+    if [ -z "$GATE_FAILURES" ]; then return 0; fi
+    [ "$i" -lt "$GATE_TRIES" ] && sleep "$SLEEP_S"
+  done
+  GATE_FAILURES="${GATE_FAILURES#; }"
+  return 1
+}
+# The flags a follow-up command needs to find this trial again.
+try_flags() {
+  local f=''
+  [ "$PROJECT" = remyral-try ] || f=" --project $PROJECT"
+  [ "$DATA_DIR_SET" = 0 ] || f="$f --data-dir $DATA_DIR"
+  printf '%s' "$f"
+}
+try_token() { # try_token RELDIR — the one-time setup token box (never stored)
+  local token
+  token="$(try_dc "$1" exec -T master remyral-master setup:token 2>/dev/null || true)"
+  token="$(printf '%s' "$token" | grep -E '^rst_[a-z2-7]{32}$' | head -n 1 || true)"
+  if [ -z "$token" ]; then
+    warn "could not issue a setup token; run 'remyral-ctl try token$(try_flags)' once the console is up"
+    return 0
+  fi
+  out ''
+  out '  ------------------------------------------------------------------------'
+  out '  One-time setup token (shown only now; valid 24 hours, single use):'
+  out ''
+  out "      $token"
+  out ''
+  out "  Open $(try_url)/setup and create the owner account with it."
+  out '  ------------------------------------------------------------------------'
+}
+try_current_rel() {
+  local cur
+  cur="$(current_version)"
+  [ -n "$cur" ] && [ -f "$RELEASES_DIR/$cur/compose.try.yaml" ] && printf '%s' "$RELEASES_DIR/$cur"
+}
+
+cmd_try_up() {
+  try_validate_up
+  out "remyral-ctl try up → $(try_url) (project $PROJECT, data: $DATA_DIR)$([ "$DRY" = 1 ] && printf ' — DRY RUN, nothing is changed')"
+  try_not_for_production
+  try_prereqs
+  lock
+  new_work
+  local cur v rel master web tag
+  cur="$(current_version)"
+  rel="$WORK/release"
+  if [ "$TRY_SOURCE" = 1 ]; then
+    step "use the local source checkout $FROM_SOURCE (UNSIGNED: a trial of an unreleased build)"
+    warn "--from-source: compose files from $FROM_SOURCE and the local images $DEV_MASTER_IMAGE / $DEV_WEB_IMAGE are NOT signature-checked"
+    mkdir -p "$rel"
+    cp "$FROM_SOURCE/infra/coolify/compose.yaml" "$FROM_SOURCE/infra/selfhost/compose.try.yaml" \
+      "$FROM_SOURCE/infra/selfhost/try-proxy.yml" "$rel/"
+    v=source
+    tag=''
+    master="$DEV_MASTER_IMAGE"
+    web="$DEV_WEB_IMAGE"
+  else
+    step "resolve the release"
+    if [ -n "$BUNDLE_DIR" ]; then
+      v="$WANT_VERSION"
+      note "offline bundle $BUNDLE_DIR"
+    else
+      fetch_feed
+      v="${WANT_VERSION:-$(feed_latest)}"
+      feed_has "$v" || die "release $v is not in the signed $CHANNEL feed"
+    fi
+    step "download and verify the signed release ${v:-from the bundle}"
+    fetch_release "$v" "$rel"
+    v="$(manifest_version "$rel")"
+    note "ok: remyral-control-plane $v signed by a trusted key; every file matches the manifest"
+    if [ ! -f "$rel/compose.try.yaml" ] || [ ! -f "$rel/try-proxy.yml" ]; then
+      die "release $v predates try-it mode (no compose.try.yaml); use a newer release (--version)"
+    fi
+    master="$(image_ref "$rel" master)"
+    web="$(image_ref "$rel" web)"
+    tag="$(manifest_commit "$rel")"
+    tag="${tag:0:12}"
+    if [ -n "$cur" ] && [ "$cur" != source ] && ver_gt "$cur" "$v"; then
+      die "this trial runs $cur already; going back to $v is not supported (remyral-ctl try remove-data --confirm-delete, then up)"
+    fi
+  fi
+
+  step "create $DATA_DIR (0700)"
+  local d
+  for d in "" release state trust; do run mkdir -p "$DATA_DIR/$d"; done
+  [ "$DRY" = 1 ] || chmod 0700 "$DATA_DIR"
+  if [ "$TRY_SOURCE" = 0 ]; then
+    step "trust: record the release keys in $TRUST_FILE"
+    if [ ! -s "$TRUST_FILE" ]; then trusted_keys | tr ' ' '\n' | sed '/^$/d' | write_file "$TRUST_FILE" 0644; fi
+    update_trust "$rel"
+  fi
+
+  step "secrets: stack.env (0600) with the database / Redis passwords (generated once, never printed)"
+  try_write_env
+
+  step "release files into $RELEASES_DIR/$v"
+  run mkdir -p "$RELEASES_DIR/$v"
+  if [ "$DRY" = 0 ]; then
+    find "${RELEASES_DIR:?}/${v:?}" -mindepth 1 -maxdepth 1 -type f -exec rm -f {} +
+    cp "$rel"/* "$RELEASES_DIR/$v/"
+    chmod 0644 "$RELEASES_DIR/$v"/*
+    chmod 0755 "$RELEASES_DIR/$v"
+    if [ -f "$RELEASES_DIR/$v/remyral-ctl" ]; then chmod 0755 "$RELEASES_DIR/$v/remyral-ctl"; fi
+    rel="$RELEASES_DIR/$v"
+  fi
+  try_release_env "$rel" "$master" "$web" "$([ "$v" = source ] || printf '%s' "$v")" "$tag" | write_file "$RELEASE_ENV" 0644
+
+  step "network $PROXY_NETWORK_NAME"
+  if docker network inspect "$PROXY_NETWORK_NAME" >/dev/null 2>&1; then note "exists"
+  else
+    show "docker network create $PROXY_NETWORK_NAME"
+    [ "$DRY" = 1 ] || docker network create "$PROXY_NETWORK_NAME" >/dev/null
+  fi
+
+  step "images"
+  if [ "$TRY_SOURCE" = 1 ]; then
+    local img
+    for img in "$master" "$web"; do
+      docker image inspect "$img" >/dev/null 2>&1 || die "local image $img not found (build it first: docs/ops/try-it-local.md)"
+      note "local $img (unsigned)"
+    done
+  else
+    pull_image "$master"
+    pull_image "$web"
+  fi
+  show "$(try_dc_show "$rel") pull --quiet postgres redis proxy"
+  [ "$DRY" = 1 ] || try_dc "$rel" pull --quiet postgres redis proxy || die "pull of postgres / redis / traefik failed"
+
+  step "start the database, generate the keys, migrate, start the console"
+  show "$(try_dc_show "$rel") up -d --wait --wait-timeout 180 postgres redis"
+  show "$(try_dc_show "$rel") run --rm --no-TTY keys"
+  show "$(try_dc_show "$rel") run --rm --no-TTY migrate"
+  show "$(try_dc_show "$rel") up -d --wait --wait-timeout 300 master web proxy"
+  if [ "$DRY" = 0 ]; then
+    try_dc "$rel" up -d --wait --wait-timeout 180 postgres redis || die "postgres / redis did not become healthy"
+    try_dc "$rel" run --rm --no-TTY keys || die "generating the keys failed"
+    try_dc "$rel" run --rm --no-TTY migrate || die "migrations failed"
+    try_dc "$rel" up -d --wait --wait-timeout 300 master web proxy || true
+
+    step "health check: master/web healthy, the expected images, /api/status and the console on $(try_url)"
+    try_gate "$master" "$web" || die "the trial is not healthy: $GATE_FAILURES (logs: $(try_dc_show "$rel") logs master web proxy)"
+    note "ok"
+    record "$v" active "$(db_head)" -
+  fi
+
+  step "owner account"
+  if [ "$DRY" = 1 ]; then
+    show "$(try_dc_show "$rel") exec -T master remyral-master setup:token   # when no account exists yet; printed once"
+  elif [ "$(owners_count)" = 0 ]; then
+    try_token "$rel"
+  else
+    note "an account exists already — sign in"
+  fi
+  out ''
+  out "OK: the Remyral trial ($([ "$v" = source ] && printf 'local source build' || printf '%s' "$v")) runs at $(try_url)$([ "$DRY" = 1 ] && printf ' (dry run)')"
+  out "    Console:   $(try_url)  (first owner: $(try_url)/setup; open it in a browser on THIS computer)"
+  out "    A worker:  install it on this same computer (Machines → Add machine); it connects to ws://127.0.0.1:$TRY_PORT/v1/worker"
+  out "    Status:    remyral-ctl try status$(try_flags)"
+  out "    Stop:      remyral-ctl try down$(try_flags)   (keeps the data)"
+  out "    Delete:    remyral-ctl try remove-data --confirm-delete$(try_flags)"
+  try_not_for_production
+}
+cmd_try_status() {
+  try_own_dir || die "no trial $PROJECT in $DATA_DIR (start one: remyral-ctl try up$(try_flags))"
+  try_resolve_port
+  local s rel
+  rel="$(try_current_rel || true)"
+  out "Remyral TRIAL (try-it mode, not for production) at $(try_url)"
+  out "  release   $(current_version) (project $PROJECT, data: $DATA_DIR)"
+  out "  schema    $(db_head)"
+  for s in master web postgres redis proxy; do out "  $(printf '%-9s' "$s") $(health_of "$s")"; done
+  if [ -n "$rel" ]; then out "  logs      $(try_dc_show "$rel") logs -f master"; fi
+}
+cmd_try_token() {
+  try_own_dir || die "no trial $PROJECT in $DATA_DIR"
+  try_resolve_port
+  local rel
+  rel="$(try_current_rel)" || die "the trial's release files are missing from $RELEASES_DIR"
+  [ "$(owners_count)" = 0 ] ||
+    die "an account exists already: sign in (a lost authenticator: $(try_dc_show "$rel") exec master remyral-master admin:reset --help)"
+  try_token "$rel"
+}
+# down / remove-data: with the release files when they are there, else by the compose project name alone.
+try_down() { # try_down [--volumes]
+  local rel
+  rel="$(try_current_rel || true)"
+  if [ -n "$rel" ]; then
+    run try_dc "$rel" down --remove-orphans "$@"
+  else
+    run docker compose -p "$PROJECT" down --remove-orphans "$@"
+  fi
+  if docker network inspect "$PROXY_NETWORK_NAME" >/dev/null 2>&1; then run docker network rm "$PROXY_NETWORK_NAME"; fi
+}
+cmd_try_down() {
+  try_own_dir || die "no trial $PROJECT in $DATA_DIR"
+  try_resolve_port
+  step "stop and remove the trial's containers (the data volumes are kept)"
+  try_down
+  out "Stopped. Start it again with: remyral-ctl try up$(try_flags)"
+}
+cmd_try_remove_data() {
+  [ "$CONFIRM_DELETE" = 1 ] ||
+    die "remove-data deletes the trial's database, keys and files for good: re-run with --confirm-delete"
+  try_own_dir || die "$DATA_DIR is not the data directory of the trial $PROJECT; nothing deleted"
+  case "$DATA_DIR" in "${HOME:-/nonexistent}" | /root | /home | /Users | /var | /var/lib | /tmp) die "refusing to delete $DATA_DIR" ;; esac
+  try_resolve_port
+  step "stop the trial and delete its Docker volumes (database, Redis, blobs, keys)"
+  try_down --volumes
+  step "delete $DATA_DIR"
+  run rm -rf "${DATA_DIR:?}"
+  out "Removed the trial $PROJECT. The images stay in Docker's cache (docker image prune -a frees the space)."
+}
+cmd_try() {
+  case "$TRY_ACTION" in
+    up) cmd_try_up ;;
+    status) cmd_try_status ;;
+    token) cmd_try_token ;;
+    down) cmd_try_down ;;
+    remove-data) cmd_try_remove_data ;;
+    '') die "remyral-ctl try up | status | token | down | remove-data --confirm-delete (docs/ops/try-it-local.md)" ;;
+  esac
+}
+
+usage() { sed -n '2,31p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || out "remyral-ctl: see docs/ops/selfhost-install.md"; }
 
 case "$CMD" in
   install) cmd_install ;;
@@ -2517,5 +2999,6 @@ case "$CMD" in
   apply-pending) cmd_apply_pending ;;
   backup-change) cmd_backup_change ;;
   uninstall) cmd_uninstall ;;
+  try) cmd_try ;;
   help) usage ;;
 esac

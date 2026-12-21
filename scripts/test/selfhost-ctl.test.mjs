@@ -179,9 +179,11 @@ describe('control-plane release tool', { timeout: 60_000 }, () => {
         'KURULUM.md',
         'NOTES.md',
         'compose.selfhost.yaml',
+        'compose.try.yaml',
         'compose.yaml',
         'install.sh',
         'remyral-ctl',
+        'try-proxy.yml',
       ].sort(),
     );
     const ctlText = readFileSync(join(dir, 'remyral-ctl'), 'utf8');
@@ -426,6 +428,13 @@ describe('install.sh', { timeout: 120_000 }, () => {
       env: { REMYRAL_CTL_OS: 'Darwin' },
     });
     expect(r.stderr).toMatch(/Linux only — Darwin is not supported/);
+    expect(r.stderr).toMatch(/remyral-ctl try up/);
+    // Try-it mode: Docker Desktop (also on Linux) is not a production host.
+    setState({ dockerOs: 'Docker Desktop' });
+    r = await ctl(installer(), [...INSTALL, '--data-dir', box.data, '--yes']);
+    expect(r.stdout).toMatch(/FAIL Docker Desktop is not supported for the control plane/);
+    expect(r.stderr).toMatch(/prerequisite check\(s\) failed/);
+    setState({ dockerOs: 'Ubuntu 24.04.1 LTS' });
     r = await ctl(installer(), ['--domain', 'remyral.example.com', '--data-dir', box.data, '--yes']);
     expect(r.stderr).toMatch(/--tls is required/);
     r = await ctl(installer(), [
@@ -1729,5 +1738,227 @@ describe('remyral-ctl (source tree)', { timeout: 60_000 }, () => {
     execFileSync('shellcheck', ['-s', 'bash', join(ROOT, 'infra/selfhost/remyral-ctl')], {
       stdio: 'inherit',
     });
+  });
+});
+
+// ---------------------------------------------------------------- try-it mode (docs/ops/try-it-local.md)
+
+describe('remyral-ctl try (local trial, not for production)', { timeout: 180_000 }, () => {
+  // A port nothing on a test machine listens on (the port check connects to 127.0.0.1 for real).
+  const PORT = '47817';
+  const trialDir = () => join(box.root, '.remyral-try');
+  const tryCtl = (args, opts = {}) =>
+    ctl(installer(), ['try', ...args], { ...opts, env: { REMYRAL_CTL_OS: 'Darwin', ...(opts.env ?? {}) } });
+  const composeCalls = () =>
+    calls().filter((c) => c.startsWith('compose ') && c !== 'compose version --short');
+  beforeEach(() => {
+    newBox();
+    // Docker Desktop on a Mac: allowed for the trial (and only there).
+    setState({ dockerOs: 'Docker Desktop' });
+  });
+
+  it('the release carries the overlay: loopback-only port, no Docker socket, the master in try-it mode', () => {
+    const overlay = readFileSync(join(ROOT, 'infra/selfhost/compose.try.yaml'), 'utf8');
+    const ports = [...overlay.matchAll(/^\s+- '([^']*):8080'$/gm)].map((m) => m[1]);
+    expect(ports).toEqual(['127.0.0.1:${REMYRAL_TRY_PORT:?}']);
+    expect(overlay).not.toMatch(/docker\.sock|0\.0\.0\.0:|privileged/);
+    expect(overlay).toMatch(/REMYRAL_TRY_LOCAL: 'true'/);
+    expect(overlay).toMatch(/PUBLIC_ORIGIN: http:\/\/127\.0\.0\.1:\$\{REMYRAL_TRY_PORT:\?\}/);
+    // The same Traefik image as the self-hosted proxy (one pin to update).
+    const pin = (f) => /image: (traefik:[^\s]+)/.exec(readFileSync(join(ROOT, f), 'utf8'))?.[1];
+    expect(pin('infra/selfhost/compose.try.yaml')).toBe(pin('infra/selfhost/compose.selfhost.yaml'));
+    for (const v of ['1.0.0', '1.1.0']) {
+      const m = JSON.parse(readFileSync(join(releases, v, 'manifest.json'), 'utf8'));
+      expect(Object.keys(m.files)).toEqual(expect.arrayContaining(['compose.try.yaml', 'try-proxy.yml']));
+    }
+  });
+
+  it('the proxy routes are the paths of the compose.yaml Traefik labels (without Host and TLS)', () => {
+    const compose = readFileSync(join(ROOT, 'infra/coolify/compose.yaml'), 'utf8');
+    const label = (name) => {
+      const m = new RegExp(`-${name}\\.rule=Host\\(\`\\$\\{REMYRAL_DOMAIN:\\?\\}\`\\) && (.*)$`, 'm').exec(
+        compose,
+      );
+      return m?.[1].replace(/^\((.*)\)$/, '$1');
+    };
+    const proxy = readFileSync(join(ROOT, 'infra/selfhost/try-proxy.yml'), 'utf8');
+    const rule = (name) => new RegExp(`try-${name}:\\n(?:.*\\n)*?\\s+rule: '(.*)'`).exec(proxy)?.[1];
+    for (const name of ['api', 'hooks', 'worker', 'blocked']) {
+      expect(label(name), name).toBeTruthy();
+      expect(rule(name), name).toBe(label(name));
+    }
+    expect(proxy).toMatch(/url: 'http:\/\/master:8080'/);
+    expect(proxy).toMatch(/url: 'http:\/\/web:8080'/);
+  });
+
+  it('up: verifies the signed release, starts the trial on 127.0.0.1 with its own project, prints the setup token', async () => {
+    const r = await tryCtl(['up', '--port', PORT]);
+    expect(r.stderr, r.stdout).toBe('');
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('NOT FOR PRODUCTION');
+    expect(r.stdout).toContain('signed by a trusted key');
+    expect(r.stdout).toContain(`http://127.0.0.1:${PORT}`);
+    expect(r.stdout).toContain(`ws://127.0.0.1:${PORT}/v1/worker`);
+    expect(r.stdout).toMatch(/rst_a{31}[b-k]/);
+    // Data in the user's home, tight modes, secrets never printed.
+    const stack = readFileSync(join(trialDir(), 'stack.env'), 'utf8');
+    expect(statSync(trialDir()).mode & 0o777).toBe(0o700);
+    expect(statSync(join(trialDir(), 'stack.env')).mode & 0o777).toBe(0o600);
+    for (const l of ['REMYRAL_ENV=try', 'REMYRAL_PROJECT=remyral-try', `REMYRAL_TRY_PORT=${PORT}`])
+      expect(stack.split('\n')).toContain(l);
+    expect(stack).toMatch(/^CONTROL_PLANE_RELEASE_KEYS=.+$/m);
+    expect(stack).toMatch(/^UPDATE_FEED_URL=https:\/\/releases\.test\/feed\.json$/m);
+    const pw = /^POSTGRES_SUPERUSER_PASSWORD=(.+)$/m.exec(stack)?.[1];
+    expect(pw).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.stdout).not.toContain(pw);
+    // No key files on the host: they are generated inside a Docker volume.
+    expect(existsSync(join(trialDir(), 'secrets'))).toBe(false);
+    const rel = readFileSync(join(trialDir(), 'release.env'), 'utf8');
+    expect(rel).toContain(`REMYRAL_MASTER_IMAGE=${ref('1.1.0', 'master')}`);
+    expect(rel).toContain(`REMYRAL_TRY_PROXY_FILE=${join(trialDir(), 'release/1.1.0/try-proxy.yml')}`);
+    // Only the trial's compose project and overlay; never the production overlay, backups or the host applier.
+    const cc = composeCalls();
+    expect(cc.length).toBeGreaterThan(0);
+    for (const c of cc) {
+      expect(c).toMatch(/^compose -p remyral-try /);
+      expect(c).toContain('compose.try.yaml');
+      expect(c).not.toMatch(/compose\.selfhost\.yaml|--profile backup/);
+    }
+    expect(cc.some((c) => /run --rm --no-TTY keys$/.test(c))).toBe(true);
+    expect(cc.some((c) => /run --rm --no-TTY migrate$/.test(c))).toBe(true);
+    expect(cc.some((c) => / up -d --wait --wait-timeout 300 master web proxy$/.test(c))).toBe(true);
+    expect(calls()).toContain('network create remyral-try-proxy');
+    expect(calls()).toContain(`pull --quiet ${ref('1.1.0', 'master')}`);
+    expect(
+      calls().some((c) => c.startsWith(`curl -s --max-time 10 http://127.0.0.1:${PORT}/api/status`)),
+    ).toBe(true);
+    // Nothing of a production install.
+    expect(existsSync(join(box.root, 'no-systemd'))).toBe(false);
+    expect(existsSync(join(box.bin, 'remyral-ctl'))).toBe(false);
+
+    // status / token / a second up keep everything.
+    const st = await tryCtl(['status']);
+    expect(st.code).toBe(0);
+    expect(st.stdout).toContain(`TRIAL (try-it mode, not for production) at http://127.0.0.1:${PORT}`);
+    expect(st.stdout).toMatch(/master +healthy/);
+    const again = await tryCtl(['up']);
+    expect(again.code, again.stderr).toBe(0);
+    expect(readFileSync(join(trialDir(), 'stack.env'), 'utf8')).toBe(stack);
+  });
+
+  it('--dry-run: verifies and prints the plan, changes nothing', async () => {
+    const r = await tryCtl(['up', '--port', PORT, '--dry-run']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('DRY RUN');
+    expect(r.stdout).toContain('signed by a trusted key');
+    expect(r.stdout).toContain('run --rm --no-TTY keys');
+    expect(existsSync(trialDir())).toBe(false);
+    expect(calls().filter((c) => /^(pull|network create|compose -p .* (up|run|exec))\b/.test(c))).toEqual([]);
+  });
+
+  it('down keeps the data; remove-data needs --confirm-delete, then deletes the volumes and the directory', async () => {
+    expect((await tryCtl(['up', '--port', PORT])).code).toBe(0);
+    let r = await tryCtl(['down']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(composeCalls().at(-1)).toMatch(/ down --remove-orphans$/);
+    expect(existsSync(join(trialDir(), 'stack.env'))).toBe(true);
+    expect(dockerState().networks).not.toContain('remyral-try-proxy');
+
+    r = await tryCtl(['remove-data']);
+    expect(r.code).not.toBe(0);
+    expect(r.stderr).toMatch(/--confirm-delete/);
+    expect(existsSync(join(trialDir(), 'stack.env'))).toBe(true);
+    r = await tryCtl(['remove-data', '--confirm-delete']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(composeCalls().at(-1)).toMatch(/ down --remove-orphans --volumes$/);
+    expect(existsSync(trialDir())).toBe(false);
+  });
+
+  it('refuses what is not a trial: a production project name, another directory, Windows outside WSL', async () => {
+    let r = await tryCtl(['up', '--project', 'remyral-prod']);
+    expect(r.stderr).toMatch(/--project must be remyral-try/);
+    // A production data directory is never taken over (nor deleted) by the trial.
+    mkdirSync(box.data, { recursive: true });
+    writeFileSync(join(box.data, 'stack.env'), 'REMYRAL_ENV=prod\n');
+    r = await tryCtl(['up', '--port', PORT, '--data-dir', box.data]);
+    expect(r.stderr).toMatch(/is not the data directory of the trial/);
+    r = await tryCtl(['remove-data', '--confirm-delete', '--data-dir', box.data]);
+    expect(r.stderr).toMatch(/nothing deleted/);
+    expect(existsSync(join(box.data, 'stack.env'))).toBe(true);
+    r = await tryCtl(['up', '--port', PORT], { env: { REMYRAL_CTL_OS: 'MINGW64_NT-10.0' } });
+    expect(r.stderr).toMatch(/inside WSL 2/);
+    r = await tryCtl(['up', '--port', '80']);
+    expect(r.stderr).toMatch(/--port must be a number from 1024 to 65535/);
+    r = await ctl(installer(), [...INSTALL, '--port', PORT]);
+    expect(r.stderr).toMatch(/options of 'remyral-ctl try'/);
+    expect(calls().filter((c) => /^(pull|compose .* up)/.test(c))).toEqual([]);
+  });
+
+  it('a tampered overlay in the bundle aborts before anything is pulled', async () => {
+    const t = join(work, 'tampered-try');
+    rmSync(t, { recursive: true, force: true });
+    cpSync(join(releases, '1.1.0'), t, { recursive: true });
+    appendFileSync(join(t, 'compose.try.yaml'), "\n# ports: ['0.0.0.0:8080:8080']\n");
+    const r = await tryCtl(['up', '--port', PORT, '--bundle', t]);
+    expect(r.stderr).toMatch(/INTEGRITY CHECK FAILED: compose\.try\.yaml/);
+    expect(calls().filter((c) => c.startsWith('pull') || c.startsWith('compose -p'))).toEqual([]);
+  });
+
+  it('--from-source: a trial of local unreleased images, loudly unsigned', async () => {
+    setState({
+      images: {
+        'remyral-master:try-dev': { repoDigests: [] },
+        'remyral-web:try-dev': { repoDigests: [] },
+      },
+    });
+    const r = await tryCtl([
+      'up',
+      '--port',
+      PORT,
+      '--project',
+      'remyral-try-dev',
+      '--from-source',
+      ROOT,
+      '--master-image',
+      'remyral-master:try-dev',
+      '--web-image',
+      'remyral-web:try-dev',
+    ]);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stderr).toMatch(/NOT signature-checked/);
+    const dir = join(box.root, '.remyral-try-dev');
+    expect(readFileSync(join(dir, 'release.env'), 'utf8')).toContain(
+      'REMYRAL_MASTER_IMAGE=remyral-master:try-dev',
+    );
+    expect(readFileSync(join(dir, 'release/source/compose.try.yaml'), 'utf8')).toBe(
+      readFileSync(join(ROOT, 'infra/selfhost/compose.try.yaml'), 'utf8'),
+    );
+    for (const c of composeCalls()) expect(c).toMatch(/^compose -p remyral-try-dev /);
+    expect(calls().filter((c) => c.startsWith('pull '))).toEqual([]);
+    const missing = await tryCtl(['up', '--port', PORT, '--from-source', ROOT, '--master-image', 'x:y']);
+    expect(missing.stderr).toMatch(/go together/);
+  });
+});
+
+describe('remyral-ctl try: signatures without OpenSSL 3 (macOS LibreSSL)', { timeout: 120_000 }, () => {
+  beforeEach(() => {
+    newBox();
+  });
+
+  it('verifies the release with Node.js when only an OpenSSL without Ed25519 is there', async () => {
+    // An `openssl` that reports LibreSSL and cannot verify Ed25519; everything else goes to the real one.
+    const fake = join(box.root, 'libressl');
+    const real = execFileSync('sh', ['-c', 'command -v openssl'], { encoding: 'utf8' }).trim();
+    writeFileSync(
+      fake,
+      `#!/bin/sh\ncase "$1" in version) echo 'LibreSSL 3.3.6'; exit 0 ;; pkeyutl) exit 1 ;; esac\nexec "${real}" "$@"\n`,
+    );
+    chmodSync(fake, 0o755);
+    const r = await ctl(installer(), ['try', 'up', '--port', '47818'], {
+      env: { REMYRAL_CTL_OS: 'Darwin', REMYRAL_CTL_OPENSSL: fake },
+    });
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/ok {3}Node\.js \d+\.\d+\.\d+ \(release signatures; no OpenSSL 3 found\)/);
+    expect(r.stdout).toContain('signed by a trusted key');
   });
 });

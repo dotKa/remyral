@@ -220,6 +220,11 @@ export default {
     open: 'Sihirbazı aç',
     empty: 'Kurulum sihirbazı bu adımda yol gösterir.',
   },
+  /** Try-it mode (`remyral-ctl try`, REMYRAL_TRY_LOCAL): the band on every screen. */
+  tryLocal: {
+    banner:
+      'Deneme modu: yalnızca bu bilgisayarda yerel bir deneme (127.0.0.1 üzerinde düz http, veriler yerel Docker birimlerinde). Üretim için değil — gerçek kullanım için bir sunucuya kur.',
+  },
   update: {
     banner: (p: { version: string }) => `Güncelleme mevcut: Remyral ${p.version}`,
     notes: 'Notlar',

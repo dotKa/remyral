@@ -25,6 +25,7 @@ import { PaletteOpener } from './palette/opener';
 import { usePaletteIndex } from './palette/sources';
 import { DyShortcuts, DyUpdateBanner, RailClock } from './ShellExtras';
 import { DyServerUpdateBanner } from './onboarding/UpdateBanner';
+import { DyTryLocalBanner } from './onboarding/TryLocalBanner';
 import { ChatIcon } from './chat/icons';
 import { diyalogScreen } from './screens/routes';
 import { DyStepUpDialog } from './DyStepUpDialog';
@@ -487,6 +488,8 @@ export function DiyalogShell(): ReactNode {
               <DyUpdateBanner />
               {/* p16-selfhost-onboarding: a newer signed control-plane release (owners). */}
               <DyServerUpdateBanner />
+              {/* Try-it mode (remyral-ctl try): a local trial, not for production. */}
+              <DyTryLocalBanner />
               <a
                 href="#main"
                 data-touch-exempt

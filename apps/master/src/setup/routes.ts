@@ -9,7 +9,8 @@ import { SetupError, type SetupService } from './service.js';
 /**
  * p16-selfhost-onboarding §3: the public first-owner routes of a fresh install.
  *
- * - `GET /setup/status` — `{ required }`: true only while no account exists (the login screen offers "İlk kurulum").
+ * - `GET /setup/status` — `{ required, tryLocal }`: `required` is true only while no account exists (the login screen
+ *   offers "İlk kurulum"); `tryLocal` is true in try-it mode (REMYRAL_TRY_LOCAL), where the console shows a banner.
  * - `POST /setup/owner` — token + username + password → the first owner. Rate-limited per address (10 / 15 min);
  *   refused for good once any account exists. The response carries no session: the owner signs in normally next
  *   and enrolls the authenticator (ADR-0009).
@@ -17,7 +18,12 @@ import { SetupError, type SetupService } from './service.js';
 const ErrorBody = ErrorBodySchema;
 const CLAIM_LIMIT = { perIp: 10, windowMs: 15 * 60_000 };
 
-export function setupRoutes(deps: { readonly service: SetupService; readonly limiter: RateLimiter }) {
+export function setupRoutes(deps: {
+  readonly service: SetupService;
+  readonly limiter: RateLimiter;
+  /** Try-it mode (REMYRAL_TRY_LOCAL): the console shows its "local trial, not for production" banner. */
+  readonly tryLocal?: boolean;
+}) {
   return (app: FastifyInstance): void => {
     const r = app.withTypeProvider<ZodTypeProvider>();
     r.get(
@@ -26,11 +32,12 @@ export function setupRoutes(deps: { readonly service: SetupService; readonly lim
         config: { auth: 'public' },
         schema: {
           tags: ['setup'],
-          summary: 'Whether this master still needs its first owner (true only while no account exists)',
-          response: { 200: z.object({ required: z.boolean() }) },
+          summary:
+            'Whether this master still needs its first owner (true only while no account exists), and whether it runs in local try-it mode',
+          response: { 200: z.object({ required: z.boolean(), tryLocal: z.boolean() }) },
         },
       },
-      async () => ({ required: await deps.service.required() }),
+      async () => ({ required: await deps.service.required(), tryLocal: deps.tryLocal === true }),
     );
 
     r.post(

@@ -1,0 +1,100 @@
+# Try-it overlay: the control plane on ONE machine at http://127.0.0.1:<port> — NOT FOR PRODUCTION.
+# docs/ops/try-it-local.md, docs/design/try-it-local.md. Used by `remyral-ctl try` (infra/selfhost/remyral-ctl) only:
+#
+#   docker compose -p remyral-try --env-file <dir>/stack.env --env-file <dir>/release.env \
+#     -f compose.yaml -f compose.try.yaml up -d
+#
+# It works on Docker Desktop (macOS, Windows with WSL 2) and Docker Engine (Linux) without root on the host:
+#
+# - The Traefik proxy publishes ONE port on the loopback interface only (127.0.0.1, fixed here — not a variable): no
+#   other machine can reach it, and there is no TLS. Routing is the file provider (proxy/try-proxy.yml in the release),
+#   the same paths as the Traefik labels of compose.yaml; no Docker socket is mounted anywhere.
+# - The master runs with REMYRAL_TRY_LOCAL=true: it refuses to start unless PUBLIC_ORIGIN is a loopback http origin,
+#   answers only requests addressed to 127.0.0.1 / localhost, and names its session cookies `remyral-try-*` without the
+#   Secure flag (apps/master/src/http/try-local.ts). The "Add machine" flow then pairs a worker on this same machine with
+#   ws://127.0.0.1:<port>/v1/worker (workers accept plain ws:// for loopback only).
+# - Key material lives in a named volume, generated once inside it by the `keys` one-shot (the master image's own Node,
+#   no network): nothing secret is written to the host except the database / Redis passwords in <dir>/stack.env (0600).
+#   Data (database, Redis, blobs, keys) is in named volumes of this compose project; `remyral-ctl try remove-data`
+#   deletes them.
+# - No backup service, no host applier, no update timer, no Let's Encrypt, no public ports.
+services:
+  # One-shot: totp.key (base64 of 32 random bytes) and lease-signing.pem (PKCS#8 Ed25519), each 0400 owned by the
+  # master's uid 10001, created only when absent. Root inside the container only to chown (CAP_CHOWN, nothing else).
+  keys:
+    image: ${REMYRAL_MASTER_IMAGE:?}
+    pull_policy: never
+    user: '0:0'
+    entrypoint: ['node', '-e']
+    command:
+      - >-
+        const fs = require('node:fs'), c = require('node:crypto');
+        const put = (name, data) => { const p = '/keys/' + name; if (fs.existsSync(p)) return;
+        fs.rmSync(p + '.tmp', { force: true }); fs.writeFileSync(p + '.tmp', data, { mode: 0o400 });
+        fs.chownSync(p + '.tmp', 10001, 10001); fs.renameSync(p + '.tmp', p); };
+        put('totp.key', c.randomBytes(32).toString('base64') + '\n');
+        put('lease-signing.pem', c.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    restart: 'no'
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ['no-new-privileges:true']
+    network_mode: none
+    volumes:
+      - trykeys:/keys
+    mem_limit: 128m
+    labels:
+      - traefik.enable=false
+
+  master:
+    environment:
+      REMYRAL_TRY_LOCAL: 'true'
+      PUBLIC_ORIGIN: http://127.0.0.1:${REMYRAL_TRY_PORT:?}
+      NOTIFY_PUBLIC_URL: http://127.0.0.1:${REMYRAL_TRY_PORT:?}
+      # One hop (this proxy); no CDN in front.
+      TRUST_PROXY_HOPS: '1'
+      TRUSTED_CLIENT_IP_HEADER: ''
+      TRUSTED_CLIENT_IP_SOURCES: ''
+    # Replaces the host directories of compose.yaml (same targets): keys, backup status and the update cache live in
+    # named volumes (the master fetches the signed feeds itself).
+    volumes:
+      - trykeys:/run/secrets/remyral:ro
+      - trybackupstatus:/run/remyral-backup:ro
+      - tryupdate:/run/remyral-update:ro
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+
+  proxy:
+    # traefik:v3.7.14, multi-arch index digest, pinned 2026-10-13 (same as compose.selfhost.yaml).
+    image: traefik:v3.7.14@sha256:575fa15b135078fe5e50aa847987d96dbddd7b093c172429618404df73f3fa7c
+    restart: unless-stopped
+    command:
+      - --entrypoints.web.address=:8080
+      - --providers.file.filename=/etc/traefik/try-proxy.yml
+      - --log.level=WARN
+    user: '65534:65534'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    ports:
+      # Loopback only, by design: try-it mode is for this machine. Never change this to 0.0.0.0.
+      - '127.0.0.1:${REMYRAL_TRY_PORT:?}:8080'
+    volumes:
+      - ${REMYRAL_TRY_PROXY_FILE:?}:/etc/traefik/try-proxy.yml:ro
+    networks: [proxy]
+    depends_on:
+      master:
+        condition: service_started
+      web:
+        condition: service_started
+    mem_limit: 128m
+    labels:
+      - traefik.enable=false
+
+volumes:
+  trykeys: {}
+  trybackupstatus: {}
+  tryupdate: {}

@@ -17,6 +17,11 @@ doğru bağlanır. İngilizcesi: `docs/ops/selfhost-install.md` (her sürümde `
 **Windows ve macOS yönetim sunucusu olarak desteklenmez** (Docker Desktop dahil). İkisi de **makine** olarak tam
 desteklenir: Makineler → Makine ekle.
 
+**Önce kendi bilgisayarında denemek için** (macOS, WSL 2 içinde Windows ya da Linux; Docker Desktop olur; alan adı, TLS
+ve root gerekmez): `remyral-ctl try up` yönetim sunucusunu imzalı sürümden `http://127.0.0.1:8787` adresinde başlatır;
+sahip hesabını oluşturup aynı bilgisayara bir makine eşleyebilirsin. Bu yalnızca yerel bir **denemedir, üretim için
+değildir** (düz http, yedek yok). Adım adım (İngilizce): [docs/ops/try-it-local.md](../../ops/try-it-local.md).
+
 ## Kurulum
 
 1. Alan adını (ör. `remyral.example.com`) sunucuya yönlendir.

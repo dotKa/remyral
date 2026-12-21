@@ -119,9 +119,9 @@ function coolifyMasterEnv() {
   return new Set([...envNames(block('x-master-env: &master-env'), 2), ...envNames(own, 6)]);
 }
 
-/** The master environment the self-hosted overlay adds (infra/selfhost/compose.selfhost.yaml). */
-function selfhostOverlayEnv() {
-  const overlay = readFileSync(join(root, 'infra/selfhost/compose.selfhost.yaml'), 'utf8').split('\n');
+/** The master environment an overlay adds (infra/selfhost/compose.selfhost.yaml, compose.try.yaml). */
+function selfhostOverlayEnv(file = 'infra/selfhost/compose.selfhost.yaml') {
+  const overlay = readFileSync(join(root, file), 'utf8').split('\n');
   const m = overlay.findIndex((l) => l === '  master:');
   const e = overlay.findIndex((l, i) => i > m && l === '    environment:');
   const out = [];
@@ -136,12 +136,18 @@ function selfhostOverlayEnv() {
  * Deliberately not passed, per layout, with the reason. Adding a variable to config.ts without passing it fails this
  * test until it is passed or listed here.
  */
+const TRY_ONLY =
+  'try-it mode is set only by the loopback-only overlay of remyral-ctl try (compose.try.yaml), never by a real install';
 const NOT_PASSED = {
   coolify: {
     HOST_APPLIER_DIR:
       'only a remyral-ctl host has the host applier; compose.selfhost.yaml sets it with the shared directory mount',
+    REMYRAL_TRY_LOCAL: TRY_ONLY,
   },
-  selfhost: {},
+  selfhost: { REMYRAL_TRY_LOCAL: TRY_ONLY },
+  try: {
+    HOST_APPLIER_DIR: 'a local trial has no host applier (no root units; remyral-ctl try only)',
+  },
 };
 
 describe('control-plane compose: every master setting reaches the master (p17-host-actions)', () => {
@@ -149,6 +155,7 @@ describe('control-plane compose: every master setting reaches the master (p17-ho
   const layouts = {
     coolify: coolifyMasterEnv(),
     selfhost: new Set([...coolifyMasterEnv(), ...selfhostOverlayEnv()]),
+    try: new Set([...coolifyMasterEnv(), ...selfhostOverlayEnv('infra/selfhost/compose.try.yaml')]),
   };
 
   it('reads the setting names from config.ts', () => {

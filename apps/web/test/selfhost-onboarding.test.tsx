@@ -110,6 +110,32 @@ describe('/setup — the first owner', () => {
     expect(link.textContent).toContain('İlk kurulum');
   });
 
+  it('try-it mode: the sign-in screen says it is a local trial, not for production', async () => {
+    renderApp({
+      path: '/login',
+      routes: routes({
+        'GET /api/auth/session': () => ({ status: 401, body: { error: 'unauthorized', message: 'x' } }),
+        'GET /api/setup/status': ok({ required: true, tryLocal: true }),
+      }),
+    });
+    const band = await screen.findByTestId('dy-try-local');
+    expect(band.textContent).toContain('Deneme modu');
+    expect(band.textContent).toContain('Üretim için değil');
+    expect(await screen.findByTestId('dy-setup-link')).toBeDefined();
+  });
+
+  it('no try-it band on a real installation', async () => {
+    renderApp({
+      path: '/login',
+      routes: routes({
+        'GET /api/auth/session': () => ({ status: 401, body: { error: 'unauthorized', message: 'x' } }),
+        'GET /api/setup/status': ok({ required: true }),
+      }),
+    });
+    await screen.findByTestId('dy-setup-link');
+    expect(screen.queryByTestId('dy-try-local')).toBeNull();
+  });
+
   it('checks the fields, sends token + username + password, then points to the sign-in', async () => {
     const user = userEvent.setup();
     const r = renderApp({

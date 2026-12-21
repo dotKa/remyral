@@ -6,6 +6,7 @@ import { MIN_PASSWORD_LENGTH, validateNewPassword } from '../../screens/password
 import { useSubmit } from '../../screens/useSubmit';
 import { DyErrorNotice, DyField, DyNotice } from '../forms';
 import { DyButton } from '../screens/parts';
+import { TryLocalBand } from '../onboarding/TryLocalBanner';
 import { AuthFrame, FrameLink } from './AuthFrame';
 
 /**
@@ -179,13 +180,17 @@ export function DySetupScreen(): ReactNode {
 
 /** Under the sign-in form while the installation has no account yet: the way to `/setup`. */
 export function DySetupHint(): ReactNode {
-  const t = useT().selfhost.setup;
+  const all = useT().selfhost;
+  const t = all.setup;
   const [required, setRequired] = useState(false);
+  const [tryLocal, setTryLocal] = useState(false);
   useEffect(() => {
     let alive = true;
     getSetupStatus().then(
       (s) => {
-        if (alive) setRequired(s.required);
+        if (!alive) return;
+        setRequired(s.required);
+        setTryLocal(s.tryLocal);
       },
       () => undefined,
     );
@@ -193,14 +198,19 @@ export function DySetupHint(): ReactNode {
       alive = false;
     };
   }, []);
-  if (!required) return null;
+  // Try-it mode (remyral-ctl try): the "local trial, not for production" note under the sign-in form too.
+  const note = tryLocal ? <TryLocalBand text={all.tryLocal.banner} /> : null;
+  if (!required) return note;
   return (
-    <Link
-      to="/setup"
-      data-testid="dy-setup-link"
-      className="dy-press inline-flex min-h-10 items-center rounded-md px-1 text-[0.875rem] font-bold text-dy-teal-ink underline-offset-2"
-    >
-      {t.loginLink}
-    </Link>
+    <>
+      {note}
+      <Link
+        to="/setup"
+        data-testid="dy-setup-link"
+        className="dy-press inline-flex min-h-10 items-center rounded-md px-1 text-[0.875rem] font-bold text-dy-teal-ink underline-offset-2"
+      >
+        {t.loginLink}
+      </Link>
+    </>
   );
 }

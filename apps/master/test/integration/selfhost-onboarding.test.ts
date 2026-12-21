@@ -78,7 +78,7 @@ describeIntegration(
     describe('setup token (first owner)', () => {
       it('a fresh install needs setup; a wrong, expired or weak attempt creates nothing', async () => {
         const c = h.client();
-        expect((await c.req('GET', '/setup/status')).json()).toEqual({ required: true });
+        expect((await c.req('GET', '/setup/status')).json()).toEqual({ required: true, tryLocal: false });
 
         const short = await h.app.setup.issue({ ttlMs: 60_000 });
         h.clock.advance(120_000);
@@ -120,7 +120,10 @@ describeIntegration(
         );
         expect(rows).toHaveLength(1);
         expect(rows[0]?.role).toBe('owner');
-        expect((await h.client().req('GET', '/setup/status')).json()).toEqual({ required: false });
+        expect((await h.client().req('GET', '/setup/status')).json()).toEqual({
+          required: false,
+          tryLocal: false,
+        });
         await expect(h.app.setup.issue()).rejects.toMatchObject({ code: 'setup_done' });
         const again = await h
           .client()

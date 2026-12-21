@@ -1,0 +1,45 @@
+# Traefik routes of try-it mode (infra/selfhost/compose.try.yaml; docs/ops/try-it-local.md) — NOT FOR PRODUCTION.
+# The same paths as the Traefik labels of infra/coolify/compose.yaml, without the Host() rule and without TLS: the proxy
+# publishes 127.0.0.1:<port> only, and the master itself answers only requests addressed to 127.0.0.1 / localhost
+# (REMYRAL_TRY_LOCAL). scripts/test/selfhost-ctl.test.mjs checks these rules against the labels.
+http:
+  routers:
+    try-api:
+      entryPoints: [web]
+      rule: 'Path(`/api`) || PathPrefix(`/api/`)'
+      priority: 100
+      middlewares: [try-api-strip]
+      service: try-master
+    try-hooks:
+      entryPoints: [web]
+      rule: 'PathPrefix(`/v1/hooks/`)'
+      priority: 100
+      service: try-master
+    try-worker:
+      entryPoints: [web]
+      rule: 'Path(`/v1/worker`) || PathPrefix(`/v1/worker/releases/`) || PathPrefix(`/v1/worker/install/`) || Path(`/v1/worker/lease-keys`) || PathPrefix(`/v1/worker/blobs/`)'
+      priority: 100
+      service: try-master
+    try-blocked:
+      entryPoints: [web]
+      rule: 'Path(`/api/healthz`) || Path(`/api/readyz`) || Path(`/api/v1/worker`) || PathPrefix(`/api/v1/worker/`) || PathPrefix(`/api/forward-auth/`) || Path(`/api/coolify-sso/callback`) || PathPrefix(`/api/v1/hooks/`)'
+      priority: 200
+      service: try-web
+    try-web:
+      entryPoints: [web]
+      rule: 'PathPrefix(`/`)'
+      priority: 1
+      service: try-web
+  middlewares:
+    try-api-strip:
+      stripPrefix:
+        prefixes: ['/api']
+  services:
+    try-master:
+      loadBalancer:
+        servers:
+          - url: 'http://master:8080'
+    try-web:
+      loadBalancer:
+        servers:
+          - url: 'http://web:8080'

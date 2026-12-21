@@ -8,6 +8,16 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ### Added
 
+- Try-it mode: `remyral-ctl try up` runs the control plane on one computer at `http://127.0.0.1:8787` from the same
+  signed release and digest-pinned images as a server install — macOS, Linux or Windows in WSL 2, with Docker Desktop or
+  Docker Engine, without root, a domain or TLS, published on the loopback interface only. Create the owner with the
+  printed setup token, open the console and pair a worker on the same computer (`ws://127.0.0.1:<port>/v1/worker`);
+  `try status | token | down | remove-data --confirm-delete` manage it. The console shows a "Try-it mode … not for
+  production" band. The master's `REMYRAL_TRY_LOCAL` switch is refused unless the console origin is loopback http; in
+  it the master answers only requests addressed to 127.0.0.1 / localhost (421 otherwise) and sends the session cookies
+  as `remyral-try-*` without Secure (Safari drops Secure cookies on `http://localhost`). Releases now ship
+  `compose.try.yaml` and `try-proxy.yml`; `remyral-ctl install` keeps refusing macOS and Windows and now also refuses
+  Docker Desktop (docs/ops/try-it-local.md, ADR-0069, issue #53).
 - Documentation: the first English end-user guides, under `docs/guide/en/`: installing the console as a phone app with
   push notifications (`mobile-app.md`), what a job does at a usage limit (`usage-limit-fallback.md`) and the
   master-managed merge of several agents' branches into one PR (`merging.md`). They follow the current console (its
