@@ -22,7 +22,7 @@ services:
   # One-shot: totp.key (base64 of 32 random bytes) and lease-signing.pem (PKCS#8 Ed25519), each 0400 owned by the
   # master's uid 10001, created only when absent. Root inside the container only to chown (CAP_CHOWN, nothing else).
   keys:
-    image: ${REMYRAL_MASTER_IMAGE:?}
+    image: ${REMYRAL_MASTER_IMAGE:-remyral-master:local}
     pull_policy: never
     user: '0:0'
     entrypoint: ['node', '-e']
