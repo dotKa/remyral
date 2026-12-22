@@ -192,11 +192,11 @@ while [ "$#" -gt 0 ]; do
     --confirm-delete) CONFIRM_DELETE=1 ;;
     -h | --help) CMD=help ;;
     up | down | token | remove-data)
-      [ "$CMD" = try ] && [ -z "$TRY_ACTION" ] || die "unknown option '$1' (remyral-ctl help)"
+      if [ "$CMD" != try ] || [ -n "$TRY_ACTION" ]; then die "unknown option '$1' (remyral-ctl help)"; fi
       TRY_ACTION="$1"
       ;;
     status)
-      [ "$CMD" = try ] && [ -z "$TRY_ACTION" ] || die "unknown option '$1' (remyral-ctl help)"
+      if [ "$CMD" != try ] || [ -n "$TRY_ACTION" ]; then die "unknown option '$1' (remyral-ctl help)"; fi
       TRY_ACTION=status
       ;;
     show | cancel | confirm)
