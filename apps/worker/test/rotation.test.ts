@@ -61,7 +61,11 @@ function daemonFor(ctx: Awaited<ReturnType<typeof enrolled>>, key = ctx.key) {
   return { daemon, transport, reconnects };
 }
 
-describe('file keystore next key (p2-identity-rotation)', () => {
+// Every key and store write here is fsync'd (FileOps.writeNew/append); on a busy hosted Windows runner a flush can take
+// seconds, so the default 5 s per test is not enough for a test that does a dozen of them.
+const DURABLE_IO = { timeout: 30_000 };
+
+describe('file keystore next key (p2-identity-rotation)', DURABLE_IO, () => {
   it('creates the next key once (0600), promotes it atomically and can discard it', async () => {
     const { dir, keystore, key } = await enrolled();
     expect(await keystore.loadNext()).toBeNull();
@@ -79,7 +83,7 @@ describe('file keystore next key (p2-identity-rotation)', () => {
   });
 });
 
-describe('daemon key rotation', () => {
+describe('daemon key rotation', DURABLE_IO, () => {
   it('answers ROTATE_CREDENTIAL with a statement signed by both keys and adopts the key once active', async () => {
     const ctx = await enrolled();
     const { daemon, transport, reconnects } = daemonFor(ctx);
@@ -90,7 +94,7 @@ describe('daemon key rotation', () => {
       kind: 'message',
       message: master('ROTATE_CREDENTIAL', { deadline: '2026-10-13T00:10:00.000Z', reason: 'test', nonce }),
     });
-    await expect.poll(() => transport.sent.find((m) => m.type === 'ROTATE_KEY')).toBeDefined();
+    await expect.poll(() => transport.sent.find((m) => m.type === 'ROTATE_KEY'), DURABLE_IO).toBeDefined();
     const rotate = transport.sent.find((m) => m.type === 'ROTATE_KEY');
     if (rotate?.type !== 'ROTATE_KEY') throw new Error('unreachable');
     const next = await ctx.keystore.loadNext();

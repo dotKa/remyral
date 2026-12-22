@@ -240,6 +240,9 @@ export class WorkerDaemon {
   #pairingCode: string | null = null;
   #heartbeatTimer: NodeJS.Timeout | null = null;
   #sessionUp = false;
+  /** CAPABILITIES snapshots requested / the newest one sent (see `#sendCapabilities`). */
+  #capsRequested = 0;
+  #capsSent = 0;
   /** Highest own outbox seq handed to the transport in this session (p2-replay). */
   #lastSent = 0;
   #pumping: Promise<void> = Promise.resolve();
@@ -965,8 +968,15 @@ export class WorkerDaemon {
   async #sendCapabilities(): Promise<void> {
     const provider = this.deps.capabilities;
     if (provider === undefined) return;
+    // Re-sends overlap (session start, an applied configuration, a background check that changed): a snapshot taken
+    // before a change could resolve after a later one and be sent last, leaving the master with the old picture.
+    // A snapshot is not sent once a newer one has been.
+    const request = ++this.#capsRequested;
     try {
-      await this.#sendControl('CAPABILITIES', await provider());
+      const payload = await provider();
+      if (request < this.#capsSent) return;
+      this.#capsSent = request;
+      await this.#sendControl('CAPABILITIES', payload);
     } catch (error) {
       this.#log.warn('could not send CAPABILITIES', { err: error });
     }

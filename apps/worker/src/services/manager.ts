@@ -213,6 +213,8 @@ export class ServiceManager {
   readonly #d: ServiceManagerDeps;
   readonly #log: Logger;
   readonly #live = new Map<string, Live>();
+  /** The last pending record write per service (see `#saveRecord`). */
+  readonly #saves = new Map<string, Promise<void>>();
   readonly #checkouts = new Map<string, CheckoutRecord>();
   #statusTimer: NodeJS.Timeout | null = null;
   #stopped = false;
@@ -240,7 +242,24 @@ export class ServiceManager {
 
   // ============================================================================================= persistence
 
-  async #saveRecord(rec: ServiceRecord): Promise<void> {
+  /**
+   * Writes of one service's record run one after another, in call order. Unordered, a save started earlier (e.g. the
+   * fire-and-forget one of a state change, while the process still ran) could rename its file over a later one (the
+   * shutdown's, pid cleared): the next worker process then read a pid that was no longer the service's and killed
+   * that process group.
+   */
+  #saveRecord(rec: ServiceRecord): Promise<void> {
+    const id = rec.spec.serviceId;
+    const next = (this.#saves.get(id) ?? Promise.resolve()).then(() => this.#writeRecord(rec));
+    const tail = next.catch(() => undefined);
+    this.#saves.set(id, tail);
+    void tail.then(() => {
+      if (this.#saves.get(id) === tail) this.#saves.delete(id);
+    });
+    return next;
+  }
+
+  async #writeRecord(rec: ServiceRecord): Promise<void> {
     const dir = this.#dir(rec.spec.serviceId);
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const tmp = join(dir, `record.json.tmp-${randomUUID().slice(0, 8)}`);
@@ -702,6 +721,8 @@ export class ServiceManager {
           this.#setState(l, 'stopped', p.reason);
           this.#live.delete(p.serviceId);
           await l.log.remove();
+          // A record write still pending (the state change above) would re-create the directory after the removal.
+          await this.#saves.get(p.serviceId);
           await rm(this.#dir(p.serviceId), { recursive: true, force: true }).catch(() => undefined);
           const ws = this.#d.workspace;
           if (ws !== null) {
@@ -982,6 +1003,14 @@ export class ServiceManager {
       await proc.dispose().catch(() => undefined);
       return;
     }
+    // Before any await: the process's streams already flow (its own tail buffers read them), so output written while
+    // the record below is saved never reached the log (a service's first lines went missing on a busy machine).
+    proc.stdout.on('data', (b: Buffer) => {
+      l.log.chunk('stdout', b);
+    });
+    proc.stderr.on('data', (b: Buffer) => {
+      l.log.chunk('stderr', b);
+    });
     l.proc = proc;
     l.startedAt = this.#now();
     l.failures = 0;
@@ -989,12 +1018,6 @@ export class ServiceManager {
     l.rec.pid = proc.pid;
     l.rec.bootId = this.#bootId();
     await this.#saveRecord(l.rec).catch(() => undefined);
-    proc.stdout.on('data', (b: Buffer) => {
-      l.log.chunk('stdout', b);
-    });
-    proc.stderr.on('data', (b: Buffer) => {
-      l.log.chunk('stderr', b);
-    });
     void proc.exited.then((exit) => {
       l.log.flush();
       void proc.dispose().catch(() => undefined);

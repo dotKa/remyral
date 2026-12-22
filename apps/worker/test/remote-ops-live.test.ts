@@ -13,6 +13,9 @@ import { codexFixture, codexManifest, fixtureServer, type Registry } from './rem
 
 // The daemon's start (store, device key, vault, …) can take seconds on a busy Windows runner.
 const START = { timeout: 15_000 };
+// vi.waitFor gives up after 1 s by default: too short for a daemon step (a CAPABILITIES snapshot, an install) on a
+// busy runner. The describe's 60 s still bounds the whole test.
+const WAIT = { timeout: 15_000 };
 
 function master(type: string, payload: unknown, workerId = 'w-1'): MasterToWorker {
   return MasterToWorker.parse({
@@ -129,7 +132,7 @@ describe.skipIf(isWindows)('remote ops in the running daemon (p5-remote-ops)', {
       );
     await vi.waitFor(() => {
       expect(caps().length).toBeGreaterThan(0);
-    });
+    }, WAIT);
     const first = caps()[0]?.payload;
     expect(first?.features).toContain('remote-ops-v1');
     expect(first?.remoteOps?.runtimes).toEqual([
@@ -144,7 +147,7 @@ describe.skipIf(isWindows)('remote ops in the running daemon (p5-remote-ops)', {
     await vi.waitFor(() => {
       expect(updates().some((u) => u.payload.state === 'succeeded')).toBe(true);
       expect(caps().length).toBeGreaterThan(before);
-    });
+    }, WAIT);
     const installUpdates = updates().map((u) => u.payload);
     expect(installUpdates[0]?.state).toBe('accepted');
     expect(installUpdates.some((u) => u.progress?.step === 'download')).toBe(true);
@@ -159,7 +162,7 @@ describe.skipIf(isWindows)('remote ops in the running daemon (p5-remote-ops)', {
         version: '9.1.0',
         pinStatus: 'match',
       });
-    });
+    }, WAIT);
 
     // Logs: chunks of redacted lines from the worker's own log file.
     const tail = ops({ kind: 'logs.tail', lines: 50, maxBytes: 65_536 });
@@ -172,7 +175,7 @@ describe.skipIf(isWindows)('remote ops in the running daemon (p5-remote-ops)', {
             u.payload.state === 'succeeded',
         ),
       ).toBe(true);
-    });
+    }, WAIT);
     const tailLines = updates()
       .filter((u) => u.payload.commandId === (tail.payload as { commandId: string }).commandId)
       .flatMap((u) => u.payload.logs?.lines ?? []);
@@ -183,7 +186,7 @@ describe.skipIf(isWindows)('remote ops in the running daemon (p5-remote-ops)', {
     transport.emit({ kind: 'message', message: diag });
     await vi.waitFor(() => {
       expect(updates().some((u) => u.payload.diagnostics !== undefined)).toBe(true);
-    });
+    }, WAIT);
     const d = updates().find((u) => u.payload.diagnostics !== undefined)?.payload.diagnostics;
     expect(d?.runtimes.find((r) => r.runtime === 'codex')).toMatchObject({
       source: 'managed',
