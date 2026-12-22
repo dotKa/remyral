@@ -15,6 +15,14 @@ Release tooling reads the notes of a release from its section here (falling back
   expiry → it waits for the reset; the reset first → the card is withdrawn and it starts on its own runtime. The queue
   screen says why it waits. Auto / autonomy modes still cannot grant it; with the setting off nothing changes. No
   migration and no worker change (docs/design/p11-usage-limit-fallback.md §13.3).
+- Worker: four races behind load-flaky tests (issue #51). A CAPABILITIES snapshot taken before a change (an applied
+  panel configuration, a runtime install) could be sent after the one taken afterwards, leaving the master with the old
+  picture until the next re-send; an older snapshot is now dropped once a newer one was sent. A service's record writes
+  now run in order, so a write from while the process still ran can no longer land after the shutdown's: the restarted
+  worker read a stale pid and killed that process group, and a removed service's directory could be re-created. A
+  service's first output lines (written while its record was being saved) no longer go missing from its log. Stopping
+  the assistant host now waits (bounded) for turns that are still starting, which created their session after the stop
+  and left it and its scratch directory behind.
 
 ## [0.11.0] - 2026-12-22
 

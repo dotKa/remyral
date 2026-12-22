@@ -29,6 +29,9 @@ import { nodeOps, pathHost, tempDir } from './helpers.js';
 
 // The daemon's start (store, device key, vault, …) can take seconds on a busy Windows runner.
 const START = { timeout: 15_000 };
+// vi.waitFor gives up after 1 s by default: too short for a daemon step (a CAPABILITIES snapshot, an install) on a
+// busy runner. The describe's 60 s still bounds the whole test.
+const WAIT = { timeout: 15_000 };
 
 const DOC: WorkerConfigDocument = {
   schemaVersion: 1,
@@ -147,7 +150,7 @@ describe('panel-managed configuration in the running daemon (ADR-0015)', { timeo
     await vi.waitFor(() => {
       expect(transport.sent.some((m) => m.type === 'WORKER_CONFIG_STATUS')).toBe(true);
       expect(caps().length).toBeGreaterThan(1);
-    });
+    }, WAIT);
     const status = transport.sent.find((m) => m.type === 'WORKER_CONFIG_STATUS');
     expect(status?.payload).toMatchObject({
       generation: 1,
@@ -166,7 +169,7 @@ describe('panel-managed configuration in the running daemon (ADR-0015)', { timeo
         projects: ['alpha'],
         workerConfig: { source: 'panel', generation: 1 },
       });
-    });
+    }, WAIT);
     expect(d.machine.maxParallelJobs).toBe(2);
 
     // A lower panel value takes effect immediately on the state machine (hot reload).
@@ -176,7 +179,7 @@ describe('panel-managed configuration in the running daemon (ADR-0015)', { timeo
     });
     await vi.waitFor(() => {
       expect(d.machine.maxParallelJobs).toBe(1);
-    });
+    }, WAIT);
     for (const m of transport.sent) expect(m.seq).toBe(0);
     signals.trigger();
     await running;
@@ -291,7 +294,7 @@ describe('panel-managed configuration in the running daemon (ADR-0015)', { timeo
     await vi.waitFor(async () => {
       expect(await runner.onMessage(assign())).toBe(true);
       expect(String(lastAck()?.reason)).toMatch(/profile_not_allowed/);
-    });
+    }, WAIT);
     await runner.stop();
   });
 
@@ -344,6 +347,6 @@ describe('panel-managed configuration in the running daemon (ADR-0015)', { timeo
     expect(managed.effective.runtimeAuth['claude-code']).toEqual({ mode: 'local-login' });
     await vi.waitFor(() => {
       expect(seen).toEqual([['claude-code']]);
-    });
+    }, WAIT);
   });
 });
