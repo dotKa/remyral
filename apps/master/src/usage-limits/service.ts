@@ -523,6 +523,9 @@ export class UsageLimitService {
     }
     const { policy } = await effectivePolicy(this.deps.pool, job.project);
     if (policy.askBeforeSwitch !== true) return GO;
+    // The placement saw the limit, but it ended meanwhile (the reset is now): never switch unasked at the reset — the
+    // next pass places the job on its own runtime (and withdraws a pending question there).
+    if (limit.ended) return { kind: 'wait', reasons: first?.reasons ?? [] };
     const targets = [...new Set(input.targets.map((r) => runtimeName(r)))];
     const reasons = first === undefined ? [] : askedReasons(first.reasons);
     return withTransaction(this.deps.pool, async (tx): Promise<SwitchGate> => {
@@ -581,19 +584,20 @@ export class UsageLimitService {
 
   /**
    * §13.3: the usage limit that made the dispatcher pass over the job's own runtime, or null when it was passed over for
-   * another reason (busy, offline, not installed, …). `until`: when the job's own runtime is expected back.
+   * another reason (busy, offline, not installed, …). Every provider pause (`provider_paused`) comes from a reported
+   * provider usage limit (the inbox or the p4 result scan), so it counts as one whether or not its episode is still
+   * open. `until`: when the job's own runtime is expected back. `ended`: the limit ended between the placement and now
+   * (no open episode, every reported end passed) — the next dispatch pass places the job on its own runtime.
    */
   async #limitHolding(
     first: PassedOption,
-  ): Promise<{ runtime: string; until: Date; resetAt: Date | null } | null> {
+  ): Promise<{ runtime: string; until: Date; resetAt: Date | null; ended: boolean } | null> {
     const limitReasons = first.reasons.filter(
       (r) => USAGE_LIMIT_CODES.has(r.code) || r.code === 'provider_paused',
     );
     if (limitReasons.length === 0) return null;
     const now = this.clock();
     const episodes = await this.#openEpisodes(first.runtime, now);
-    // `provider_paused` alone is any provider pause (p4); it is a usage limit only while one of its episodes is open.
-    if (episodes.length === 0 && !limitReasons.some((r) => USAGE_LIMIT_CODES.has(r.code))) return null;
     const times = [
       ...limitReasons.flatMap((r) => (r.until === undefined ? [] : [Date.parse(r.until)])),
       ...episodes.map((e) => e.resume_at.getTime()),
@@ -603,6 +607,7 @@ export class UsageLimitService {
       runtime: first.runtime,
       until: new Date(times.length === 0 ? now.getTime() + 3_600_000 : Math.min(...times)),
       resetAt: resets.length === 0 ? null : new Date(Math.min(...resets)),
+      ended: episodes.length === 0 && times.length === 0,
     };
   }
 

@@ -176,12 +176,38 @@ describe('UsageLimitService.switchGate (a queued job, §13.3)', () => {
     expect(h.opened).toEqual([expect.objectContaining({ seq: 1 })]);
   });
 
-  it('a provider pause that is not a usage limit (no open episode) or a busy machine: no question', async () => {
-    const h = harness(world({ episodes: [] }));
-    expect(await h.svc.switchGate(JOB, onFallback())).toEqual({ kind: 'go' });
+  it('a busy own runtime (not a usage limit): no question', async () => {
     const b = harness(world());
     expect(await b.svc.switchGate(JOB, onFallback([busy]))).toEqual({ kind: 'go' });
-    expect([...h.opened, ...b.opened]).toEqual([]);
+    expect(b.opened).toEqual([]);
+  });
+
+  it('the limit ended between the placement and the gate (the reset): it waits, no switch, no card', async () => {
+    // The placement saw the provider pause; by now its episode ended and its end passed.
+    const ended = { ...paused, until: new Date(now.getTime() - 60_000).toISOString() };
+    const h = harness(world({ episodes: [] }));
+    const gate = await h.svc.switchGate(JOB, onFallback([ended]));
+    expect(gate).toEqual({ kind: 'wait', reasons: [ended] });
+    expect(h.opened).toEqual([]);
+    // With the setting off the old behaviour stays (the fallback placement goes ahead).
+    const off = harness(
+      world({
+        episodes: [],
+        policy: {
+          mode: 'auto',
+          maxWaitHours: 0.25,
+          fallbacks: [{ runtime: 'pi' }],
+          allowPaidFallback: false,
+        },
+      }),
+    );
+    expect(await off.svc.switchGate(JOB, onFallback([ended]))).toEqual({ kind: 'go' });
+  });
+
+  it('a provider pause still running asks even when its episode is not open', async () => {
+    const h = harness(world({ episodes: [] }));
+    expect((await h.svc.switchGate(JOB, onFallback())).kind).toBe('wait');
+    expect(h.opened).toHaveLength(1);
   });
 
   it('a credential / model limit (usage_limited) asks without a store episode', async () => {

@@ -325,10 +325,14 @@ and `mayFallThrough` lets the next one try) — a switch the owner asked to be a
 - **Where.** `Orchestrator.#dispatch`, once `place()` found a machine for an option and before `#assign`: the optional
   `OrchestratorUsageLimits.switchGate` (absent: unchanged). `UsageLimitService.switchGate` asks only when **all** hold:
   the placement is a fallback option (index > 0); option 0 was passed over because of a usage limit
-  (`usage_limited` / `account_limited`, or `provider_paused` while a usage-limit episode of that runtime is open — a
-  plain provider pause is not a usage limit); the effective policy (project, else workspace default, as §13.2) has
+  (`usage_limited` / `account_limited` / `provider_paused` — every provider pause comes from a reported usage limit);
+  the effective policy (project, else workspace default, as §13.2) has
   `askBeforeSwitch`; the approval service is wired. `auto`'s near-reset wait (§5) is decided before (no fallback, no
   question). A busy own runtime falling through (p6) is not a usage limit and is never asked about.
+- **At the reset.** The placement may have seen the limit just before it ended (the dispatch pass and the reset race).
+  When the effective policy asks and, at the gate, no episode of that runtime is open and every reported end has
+  passed, the job is not switched and no card is opened: it waits one pass and is then placed on its own runtime (and
+  a pending question is withdrawn there).
 - **Only when it matters.** The question is opened only for a fallback placement that exists now (a machine was found),
   so approving it really starts the job; while no fallback can run the job just waits as before.
 - **One request per job and wait.** The job's requests of this wait are its `runtime.fallback` requests of the same
