@@ -30,10 +30,10 @@ as on any machine.
 
 Download `remyral-ctl` from the official release channel and check the key it trusts, exactly as for a server install
 ([selfhost-install.md §2](selfhost-install.md#2-install)). Try-it mode needs a release that ships `compose.try.yaml`
-(releases after 0.10.1; `remyral-ctl try up` says so if the release is older):
+(0.11.0 or later; `remyral-ctl try up` says so if the release is older):
 
 ```sh
-v=<version>    # the current release, see the README or the release announcement
+v=0.11.0    # the current release, see the README or the release announcement
 curl -fsSLO "https://releases.remyral.com/control-plane/$v/remyral-ctl"
 # the key id of the release key it trusts (compare it with the release announcement):
 k="$(sed -n "s/^REMYRAL_TRUSTED_KEYS='\([^ ']*\).*/\1/p" remyral-ctl)"
