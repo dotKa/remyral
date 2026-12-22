@@ -359,6 +359,77 @@ describeIntegration(
       expect(st.rows[0]?.status).toBe('cancelled');
     });
 
+    it('ask before switching, new jobs (§13.3): they wait while the limit holds and ask once each; approving starts one on the fallback, the reset withdraws the rest', async () => {
+      const { reset, prompts } = await askScenario('parked first');
+      // codex is now at its limit on the machine (the reset is past the policy's wait bound): new jobs would go to pi.
+      const approved = await c.submit(jobSpec({ prompt: 'new job approved' }));
+      const leftAlone = await c.submit(jobSpec({ prompt: 'new job left alone' }));
+      const cards = async (id: string) =>
+        (
+          await c.h.db.pool.query<{ id: string; status: string; kind: string; attempt_id: string | null }>(
+            `SELECT id, status, kind, attempt_id FROM approval_requests
+              WHERE job_id = $1 AND action = 'runtime.fallback' ORDER BY created_at`,
+            [id],
+          )
+        ).rows;
+      await expect.poll(async () => (await cards(approved)).length, { timeout: T }).toBe(1);
+      await expect.poll(async () => (await cards(leftAlone)).length, { timeout: T }).toBe(1);
+      // Several dispatch passes later: still one request each, still QUEUED, nothing ran on pi.
+      await new Promise((r) => setTimeout(r, 2_000));
+      expect(await cards(approved)).toEqual([
+        expect.objectContaining({ status: 'pending', kind: 'gate', attempt_id: null }),
+      ]);
+      expect(await cards(leftAlone)).toHaveLength(1);
+      expect(await c.state(approved)).toBe('QUEUED');
+      expect(prompts.some((p) => p.startsWith('pi:'))).toBe(false);
+      // The queue screen says why (the usage-limit reason with the "asked" cause).
+      const waiting = (await detail(approved)).orchestration.schedule as unknown as {
+        status: string;
+        reasons: { code: string; params?: Record<string, unknown> }[];
+      };
+      expect(waiting.status).toBe('waiting');
+      expect(waiting.reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: 'provider_paused', params: { cause: 'switch_asked' } }),
+        ]),
+      );
+      // The card (API): a queued job, no handoff, the target runtime.
+      const listed = (await c.admin.req('GET', '/approvals?status=pending')).json<{
+        items: { id: string; jobId: string; kind: string; runtimeSwitch: Record<string, unknown> | null }[];
+      }>();
+      const card = listed.items.find((a) => a.jobId === approved);
+      expect(card).toMatchObject({
+        kind: 'gate',
+        runtimeSwitch: { limitedRuntime: 'codex', to: ['Pi'], queued: true, handoff: null, workerId: null },
+      });
+
+      const res = await c.admin.req('POST', `/approvals/${card?.id ?? ''}/approve`, {});
+      expect(res.statusCode, res.body).toBe(200);
+      await expect.poll(() => c.state(approved), { timeout: T }).toBe('SUCCEEDED');
+      expect((await detail(approved)).orchestration.runs[0]?.runtimeChoice).toMatchObject({ runtime: 'pi' });
+      expect(prompts.some((p) => p.startsWith('pi:') && p.includes('new job approved'))).toBe(true);
+      expect(await c.state(leftAlone)).toBe('QUEUED');
+
+      // The reset comes first for the other one: its request is withdrawn and it runs on its own runtime.
+      await advance(Date.parse(reset) - c.h.clock.now().getTime() + 120_000);
+      await expect.poll(() => c.state(leftAlone), { timeout: T }).toBe('SUCCEEDED');
+      expect(prompts.some((p) => p.includes('new job left alone') && p.startsWith('pi:'))).toBe(false);
+      expect((await cards(leftAlone)).map((r) => r.status)).toEqual(['cancelled']);
+      const audit = await c.h.db.pool.query<{ action: string; target: string }>(
+        `SELECT action, target FROM audit_events WHERE action LIKE 'job.usage_limit.switch_%'
+            AND target = ANY($1::text[]) ORDER BY id`,
+        [[`job:${approved}`, `job:${leftAlone}`]],
+      );
+      expect(audit.rows.filter((r) => r.target === `job:${approved}`).map((r) => r.action)).toEqual([
+        'job.usage_limit.switch_requested',
+        'job.usage_limit.switch_approved',
+      ]);
+      expect(audit.rows.filter((r) => r.target === `job:${leftAlone}`).map((r) => r.action)).toEqual([
+        'job.usage_limit.switch_requested',
+        'job.usage_limit.switch_withdrawn',
+      ]);
+    });
+
     it('an older worker (no parking): requeued until the reset, or at once onto a fallback', async () => {
       const prompts: string[] = [];
       const reset = new Date(c.h.clock.now().getTime() + 3600_000).toISOString();

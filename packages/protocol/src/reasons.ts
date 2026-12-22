@@ -57,6 +57,13 @@ export const REASON_CAUSES = {
    * a preview / service tunnel of this platform that is stopped.
    */
   dns_failed: ['tunnel_address', 'preview_stopped'],
+  /**
+   * p11-usage-limit-fallback §13.3: the job's own runtime is at its usage limit and the project asks before switching
+   * runtime — a queued job waits for the reset unless a person approves starting it on a fallback runtime.
+   */
+  provider_paused: ['switch_asked'],
+  usage_limited: ['switch_asked'],
+  account_limited: ['switch_asked'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type CausedReasonCode = keyof typeof REASON_CAUSES;

@@ -107,7 +107,9 @@ const ApprovalRequestBody = z.object({
       limitedRuntime: z.string().nullable(),
       resetAt: z.string().nullable(),
       to: z.array(z.string()),
-      workerId: z.string(),
+      workerId: z.string().nullable(),
+      /** §13.3: a queued job (not started on a machine): the fallback starts it from the beginning, no handoff. */
+      queued: z.boolean(),
       handoff: z
         .object({
           fromRuntime: z.string(),

@@ -81,6 +81,21 @@ adım denetim kaydına düşer (`job.usage_limit.switch_requested`, `…switch_a
 Aynı runtime'ın başka bir hesabına geçiş (çalışma hesapları) bu ayardan etkilenmez. Çalışma alanını saklayamayan eski
 bir worker'da soru açılamaz; bu durumda iş başka runtime'a **geçmez**, limitin açılmasını bekler.
 
+**Limit sürerken açılan yeni işler.** Kendi runtime'ı hâlâ kullanım limitindeyken açılan bir iş normalde doğrudan
+bir fallback'le başlar. Ayar açıkken bu iş için de aynı şekilde sorulur:
+
+1. İş **kuyrukta** kalır (henüz hiçbir şey başlamadığı için çalışma alanı da devir notu da yok) ve **Onaylar**
+   listesine kendi **Runtime değişikliği** kartı düşer. Kuyruk ekranı işin limiti ya da bu onayı beklediğini yazar.
+   Kart yalnızca bir fallback işi o an alabilecekken ve **iş başına bir kez** açılır: bekleyen iş her zamanlama
+   turunda yeni kart açmaz.
+2. **Onaylarsan** iş fallback runtime'la hemen başlar.
+3. **Reddedersen** ya da süresi dolarsa iş limitin açılmasını bekler, açılınca kendi runtime'ıyla başlar. Beklerken
+   yeniden sorulmaz.
+4. Limit karar verilmeden açılırsa kart **geri çekilir** ve iş kendi runtime'ıyla başlar.
+
+Kuyruktaki her işin **kendi** kartı vardır, duraklatılmış işte olduğu gibi: bir işi onaylamak diğerlerini taşımaz.
+Aynı limitin arkasında bekleyen on iş on kart demektir; limit açılınca hepsi geri çekilir.
+
 ## Nereden ayarlanır?
 - **Projeler → proje → Politika → Kullanım limitleri** (proje yöneticisi, authenticator kodu ister): **Bir iş kullanım
   limitine ulaşınca** (*Otomatik — sıfırlanma yakınsa bekle, değilse yedeğe geç* / *Her zaman sıfırlanmayı bekle* /

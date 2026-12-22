@@ -84,6 +84,21 @@ The question is also asked for a switch to the runtimes in the job's own fallbac
 the same runtime (working accounts) is not affected by this setting. An older worker that cannot keep the workspace
 cannot open the question; then the job does **not** switch, it waits for the reset.
 
+**New jobs while the limit holds.** A job created while its own runtime is still at its usage limit would normally
+start straight away on a fallback. With the setting on it is asked about too, the same way:
+
+1. The job stays **queued** (nothing has started, so there is no workspace and no handoff yet) and gets its own
+   **Runtime switch** card in **Approvals**. The queue screen says it waits for the limit or for this approval.
+   The card is opened only when a fallback could take the job right now, and only **once per job**: a waiting job
+   does not open a new card on every scheduling pass.
+2. **Approve** it and the job starts on the fallback runtime now.
+3. **Reject** it, or let it expire, and the job waits for the reset, then starts on its own runtime. It is not asked
+   again while it waits.
+4. If the limit resets before anyone decides, the card is **withdrawn** and the job starts on its own runtime.
+
+Every queued job gets its **own** card, as a parked job does: approving one job does not move the others. Ten jobs
+queued behind the same limit means ten cards, and they are all withdrawn when the limit resets.
+
 ## Where is it set?
 - **Projects → project → Policy → Usage limits** (project administrator; asks for a verification code): **When a job
   reaches a usage limit** (*Automatic — wait if the reset is near, otherwise switch to a fallback* / *Always wait for

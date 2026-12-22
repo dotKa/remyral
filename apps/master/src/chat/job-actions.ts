@@ -171,6 +171,7 @@ async function continuable(db: Queryable, ids: readonly string[]): Promise<Set<s
     `SELECT j.id FROM jobs j
       WHERE j.id = ANY($1::uuid[]) AND j.state IN ('FAILED', 'CANCELLED')
         AND (EXISTS (SELECT 1 FROM approval_requests r WHERE r.job_id = j.id AND r.status = 'expired'
+                       AND r.action <> 'runtime.fallback'
                        AND (r.kind = 'gate' OR r.attempt_id = j.current_attempt_id))
              OR ${TIMED_OUT_SQL('j')})`,
     [[...ids]],

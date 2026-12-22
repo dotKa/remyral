@@ -64,6 +64,8 @@ export interface RuntimeSwitch {
   readonly limitedRuntime: string | null;
   readonly resetAt: string | null;
   readonly to: readonly string[];
+  /** §13.3: a queued job (not started on a machine): the fallback starts it from the beginning, no handoff. */
+  readonly queued: boolean;
   readonly handoff: {
     readonly fromRuntime: string;
     readonly changes: string | null;
@@ -84,6 +86,7 @@ export function parseRuntimeSwitch(v: unknown): RuntimeSwitch | null {
     limitedRuntime: optStr(o, 'limitedRuntime'),
     resetAt: optStr(o, 'resetAt'),
     to: Array.isArray(o.to) ? o.to.filter((x): x is string => typeof x === 'string').slice(0, 8) : [],
+    queued: o.queued === true,
     handoff:
       h === null || typeof h.fromRuntime !== 'string'
         ? null

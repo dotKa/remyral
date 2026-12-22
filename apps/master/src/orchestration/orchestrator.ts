@@ -483,6 +483,27 @@ export interface OrchestratorUsageLimits {
     reasons: readonly ReasonSummary[],
   ): Promise<boolean>;
   parkFor(job: JobRecord, workerId: string): Promise<{ readonly retainUntil: string } | null>;
+  /**
+   * p11-usage-limit-fallback §13.3: "ask before switching runtime" for a queued job — whether the placement found may be
+   * assigned (`go`), the job waits for the reset or a person's approval (`wait`), or it is no longer queued (`skip`).
+   * Absent: every placement is assigned (as before).
+   */
+  switchGate?(
+    job: JobRecord,
+    input: {
+      readonly chosen: { readonly index: number; readonly runtime: string };
+      readonly passed: readonly {
+        readonly runtime: string;
+        readonly index: number;
+        readonly reasons: readonly ReasonSummary[];
+      }[];
+      readonly targets: readonly string[];
+    },
+  ): Promise<
+    | { readonly kind: 'go' }
+    | { readonly kind: 'wait'; readonly reasons: readonly ReasonSummary[] }
+    | { readonly kind: 'skip' }
+  >;
   /** The spec the job's current attempt runs with (its recorded runtime choice; a policy option re-resolved). */
   attemptSpec(job: JobRecord): Promise<JobSpec>;
 }
@@ -1009,6 +1030,20 @@ export class Orchestrator {
         if (loginWait !== null) result = place({ ...placementJob, loginWait }, workers);
       }
       if (result.kind === 'placed') {
+        // p11-usage-limit-fallback §13.3: a new job whose own runtime is held by a usage limit does not move to a
+        // fallback unasked when the project asks before switching — it waits for the reset or the approval.
+        if (ul?.switchGate !== undefined && options.length > 1) {
+          const gate = await ul.switchGate(job, {
+            chosen: { index: option.index, runtime: option.runtime },
+            passed,
+            targets: options.filter((o) => o.index > 0).map((o) => o.runtime),
+          });
+          if (gate.kind === 'skip') return 'skipped';
+          if (gate.kind === 'wait') {
+            await this.#scheduleStatus(job.id, 'waiting', [...gate.reasons], null, this.deps.clock());
+            return 'waiting';
+          }
+        }
         const choice =
           options.length === 1 && option.index === 0
             ? null

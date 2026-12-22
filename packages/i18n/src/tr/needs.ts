@@ -67,6 +67,8 @@ export default {
     waiting: 'Çalışan ajan bu kararı bekliyor.',
     runtimeSwitch:
       'Onaylanırsa iş aynı çalışma alanında yedek runtime’la hemen devam eder; reddedilirse ya da süresi dolarsa limitin sıfırlanmasını bekler.',
+    runtimeSwitchQueued:
+      'Onaylanırsa iş yedek runtime’la şimdi başlar; reddedilirse ya da süresi dolarsa limitin sıfırlanmasını bekler.',
   },
   requester: {
     machine: 'makine',
@@ -163,6 +165,7 @@ export default {
     switchPlan: 'Plan adımları ([x] = bitti)',
     switchLast: 'Son mesajı',
     switchNoHandoff: 'Makine bir devir notu göndermedi (eski sürüm).',
+    switchQueued: 'İş henüz başlamadı: yedek runtime onu baştan başlatır, devredilecek bir şey yok.',
   },
   until: {
     now: 'şimdi',

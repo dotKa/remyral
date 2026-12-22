@@ -211,16 +211,23 @@ export interface RuntimeSwitchFacts {
   readonly limitedRuntime: string | null;
   readonly resetAt: string | null;
   readonly to: readonly string[];
-  readonly workerId: string;
+  /** The machine that keeps the parked workspace (null: a queued job that has not started, §13.3). */
+  readonly workerId: string | null;
   readonly handoff: RuntimeHandoff | null;
+  /**
+   * §13.3: the job has not started (or waits for a new attempt) — the fallback would start it from the beginning on any
+   * machine; there is no kept workspace and no handoff.
+   */
+  readonly queued: boolean;
 }
 
 const SwitchRow = z.object({
   limitedRuntime: z.string().max(32).nullable().catch(null),
   resetAt: z.string().max(64).nullable().catch(null),
   to: z.array(z.string().max(64)).max(8).nullable().catch(null),
-  workerId: z.string().max(128),
+  workerId: z.string().max(128).nullable().catch(null),
   handoff: z.unknown(),
+  queued: z.boolean().optional().catch(undefined),
 });
 
 function switchFacts(raw: unknown): RuntimeSwitchFacts | null {
@@ -233,6 +240,7 @@ function switchFacts(raw: unknown): RuntimeSwitchFacts | null {
     to: r.data.to ?? [],
     workerId: r.data.workerId,
     handoff: h.success ? h.data : null,
+    queued: r.data.queued === true,
   };
 }
 
@@ -295,6 +303,8 @@ export interface SwitchDecisionHook {
       readonly status: 'approved' | 'denied' | 'expired' | 'cancelled';
       readonly userId: string | null;
       readonly reason: string | null;
+      /** §13.3: the question of a QUEUED job (no pause episode), not of a parked attempt. */
+      readonly queued?: boolean;
     },
   ): Promise<void>;
 }
@@ -435,9 +445,12 @@ const REQUEST_COLUMNS = `r.id, r.job_id, r.attempt_id, r.epoch, r.approval_key, 
   r.decision_reason, r.stale_at, r.pause_after_at, r.pause_requested_at, r.fingerprint, r.details`;
 
 const LISTED_SELECT = `SELECT ${REQUEST_COLUMNS}, j.project, j.state AS job_state, u.username AS decided_by_username,
-    (SELECT jsonb_build_object('limitedRuntime', p.usage_limit->>'runtime', 'resetAt', p.usage_limit->>'resetAt',
-                               'to', p.usage_limit->'switchTo', 'workerId', p.worker_id, 'handoff', p.handoff)
-       FROM job_pauses p WHERE p.switch_request_id = r.id ORDER BY p.requested_at DESC LIMIT 1) AS runtime_switch,
+    COALESCE(
+      (SELECT jsonb_build_object('limitedRuntime', p.usage_limit->>'runtime', 'resetAt', p.usage_limit->>'resetAt',
+                                 'to', p.usage_limit->'switchTo', 'workerId', p.worker_id, 'handoff', p.handoff)
+         FROM job_pauses p WHERE p.switch_request_id = r.id ORDER BY p.requested_at DESC LIMIT 1),
+      -- §13.3: a queued job's question keeps its facts with the request (no pause episode).
+      CASE WHEN r.action = 'runtime.fallback' THEN r.details->'runtimeSwitch' END) AS runtime_switch,
     (SELECT count(*)::int FROM approval_decisions d WHERE d.request_id = r.id AND d.decision = 'approve') AS approvals
   FROM approval_requests r
   JOIN jobs j ON j.id = r.job_id
@@ -502,10 +515,21 @@ function isJobApprovalMode(v: string | null): v is JobApprovalMode {
   return v === 'ask-all' || v === 'ask-sensitive' || v === 'deny-sensitive' || v === 'allow-all';
 }
 
+/**
+ * p11-usage-limit-fallback §13.3: a "start on another runtime?" request of a QUEUED job (kind `gate`, opened by the
+ * master, no attempt or worker of its own). Its job does not wait in AWAITING_APPROVAL: it stays QUEUED and the
+ * dispatcher reads the request's status; its closure goes to the {@link SwitchDecisionHook}.
+ */
+export function isQueuedSwitch(
+  req: Pick<RequestRow, 'kind'> & Partial<Pick<RequestRow, 'action' | 'requested_by_type'>>,
+): boolean {
+  return req.kind === 'gate' && req.action === 'runtime.fallback' && req.requested_by_type === 'system';
+}
+
 /** Why `req` no longer applies to `job`, or null if it still does (ADR-0004 fencing for approvals). */
 export function staleness(
   req: Pick<RequestRow, 'kind' | 'attempt_id' | 'epoch' | 'worker_id'> &
-    Partial<Pick<RequestRow, 'pause_requested_at'>>,
+    Partial<Pick<RequestRow, 'pause_requested_at' | 'action' | 'requested_by_type'>>,
   job: Pick<
     JobSnapshot,
     | 'state'
@@ -522,6 +546,14 @@ export function staleness(
   // after the request closed).
   if (req.kind === 'in_run' && req.pause_requested_at !== undefined && req.pause_requested_at !== null) {
     if (!PAUSE_STATES.has(job.state)) return 'job_state_changed';
+    if (job.current_attempt_id !== req.attempt_id) return 'attempt_changed';
+    if (job.lease_epoch !== req.epoch) return 'epoch_superseded';
+    return null;
+  }
+  // p11-usage-limit-fallback §13.3: the master's "start on another runtime?" question of a queued job applies while the
+  // job is still QUEUED under the same attempt and epoch (placing it anywhere, cancelling it or a requeue ends it).
+  if (isQueuedSwitch(req)) {
+    if (job.state !== 'QUEUED') return 'job_state_changed';
     if (job.current_attempt_id !== req.attempt_id) return 'attempt_changed';
     if (job.lease_epoch !== req.epoch) return 'epoch_superseded';
     return null;
@@ -1109,6 +1141,134 @@ export class ApprovalService {
   }
 
   /**
+   * p11-usage-limit-fallback §13.3: opens the "start on another runtime?" request of a QUEUED job that the dispatcher
+   * would otherwise place on a fallback runtime while its own runtime is held by a usage limit, inside the caller's
+   * transaction (job row locked by the caller). The job stays QUEUED (it is not moved to AWAITING_APPROVAL): the request
+   * is kind `gate` with the job's current attempt (null for a job that never started) and epoch, approval key
+   * `runtime-fallback:queued:<epoch>:<n>` — the n-th question of this wait, so a redelivery or a second dispatch pass
+   * never opens a second one. The facts the card shows are kept in `details.runtimeSwitch` (machine text only).
+   * Same rule as {@link openSwitchWithin}: the project's approval policy applies (role, expiry, step-up; it may deny the
+   * action — then nothing is written and the job just waits); the owner's autonomy never answers it. The expiry is
+   * clamped to `notAfter` (the caller passes a day past the limit's end, so the reset withdraws it), at least 60 s.
+   */
+  async openQueuedSwitchWithin(
+    tx: Tx,
+    input: {
+      readonly jobId: string;
+      readonly attemptId: string | null;
+      readonly epoch: number;
+      readonly seq: number;
+      readonly summary: string;
+      readonly notAfter: Date;
+      readonly facts: {
+        readonly limitedRuntime: string;
+        readonly resetAt: string | null;
+        readonly to: readonly string[];
+      };
+    },
+  ): Promise<SwitchRequestOutcome> {
+    const action: ApprovalAction = 'runtime.fallback';
+    const now = this.clock();
+    const job = await this.loadJob(tx, input.jobId, 'SHARE');
+    if (
+      job?.state !== 'QUEUED' ||
+      job.current_attempt_id !== input.attemptId ||
+      job.lease_epoch !== input.epoch
+    ) {
+      throw new ApprovalContextError(input.jobId, 'the job is not queued under this attempt');
+    }
+    const project = await loadProjectPolicy(tx, job.project);
+    const rule = resolveRule(action, { project });
+    // The floor never allows it; a project that denies the action keeps its queued jobs waiting for the reset. Not
+    // audited here: the dispatcher asks on every pass and the policy change that denies it is audited itself.
+    if (rule.outcome !== 'require_approval') return { outcome: 'deny' };
+    const summary = cleanText(input.summary, MAX_SUMMARY) ?? '';
+    const ruleExpiry = now.getTime() + rule.expiresInSec * 1000;
+    const expiresAt = new Date(
+      Math.max(now.getTime() + 60_000, Math.min(ruleExpiry, input.notAfter.getTime())),
+    );
+    const approvalKey = `runtime-fallback:queued:${String(input.epoch)}:${String(Math.max(0, Math.trunc(input.seq)))}`;
+    const details = {
+      runtimeSwitch: {
+        limitedRuntime: input.facts.limitedRuntime.slice(0, 32),
+        resetAt: input.facts.resetAt,
+        to: input.facts.to.slice(0, 8).map((x) => x.slice(0, 64)),
+        workerId: null,
+        handoff: null,
+        queued: true,
+      },
+    };
+    const inserted = await tx.query<{ id: string }>(
+      `INSERT INTO approval_requests
+         (job_id, attempt_id, epoch, approval_key, kind, action, requested_action, risk, summary,
+          requested_by_type, requested_by_id, worker_id, policy_version, approver_role, required_approvals,
+          step_up, status, created_at, expires_at, fingerprint, details)
+       VALUES ($1, $2, $3, $4, 'gate', $5, $5, $6, $7, 'system', NULL, NULL, $8, $9, $10, $11, 'pending', $12, $13,
+               $14, $15)
+       ON CONFLICT (job_id, attempt_id, approval_key) DO NOTHING
+       RETURNING id`,
+      [
+        job.id,
+        input.attemptId,
+        input.epoch,
+        approvalKey,
+        action,
+        rule.risk,
+        summary,
+        rule.policyVersion,
+        rule.approverRole,
+        rule.requiredApprovals,
+        rule.stepUp,
+        now,
+        expiresAt,
+        approvalFingerprint(action, action, summary, undefined),
+        JSON.stringify(details),
+      ],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) {
+      const { rows } = await tx.query<{ id: string; expires_at: Date }>(
+        `SELECT id, expires_at FROM approval_requests
+          WHERE job_id = $1 AND attempt_id IS NOT DISTINCT FROM $2 AND approval_key = $3`,
+        [job.id, input.attemptId, approvalKey],
+      );
+      const existing = rows[0];
+      if (existing === undefined) throw new Error('approval request conflict without a row');
+      return { outcome: 'pending', requestId: existing.id, expiresAt: existing.expires_at };
+    }
+    await this.audit.record(
+      {
+        actor: SYSTEM_ACTOR,
+        action: 'approval.request',
+        target: `approval:${id}`,
+        outcome: 'success',
+        metadata: {
+          jobId: job.id,
+          action,
+          requestedAction: action,
+          kind: 'gate',
+          policyVersion: rule.policyVersion,
+          sources: rule.sources.join(','),
+          requestId: id,
+          risk: rule.risk,
+          approverRole: rule.approverRole,
+          requiredApprovals: rule.requiredApprovals,
+          stepUp: rule.stepUp,
+          expiresAt: expiresAt.toISOString(),
+          queued: true,
+        },
+      },
+      tx,
+    );
+    await tx.query('INSERT INTO outbox (topic, job_id, payload, created_at) VALUES ($1, NULL, $2, $3)', [
+      OUTBOX_TOPIC_APPROVAL_REQUESTED,
+      JSON.stringify({ requestId: id, jobId: job.id } satisfies ApprovalRequestedOutboxPayload),
+      now,
+    ]);
+    return { outcome: 'pending', requestId: id, expiresAt };
+  }
+
+  /**
    * Withdraws a pending runtime switch request inside the caller's transaction (status `cancelled`, audited
    * `approval.cancel` with `why`) — the usage limit reset first, so the job continues on its own runtime. The hook is
    * not called (the caller moves the pause itself). False when it is no longer pending.
@@ -1243,8 +1403,9 @@ export class ApprovalService {
               WHERE id = $1`,
             [requestId, status, now, user.id, reason],
           );
+          const queuedSwitch = isQueuedSwitch(req);
           const hooked =
-            req.kind === 'gate'
+            req.kind === 'gate' && !queuedSwitch
               ? await (this.gateHook()?.onGateClosed(tx, {
                   requestId,
                   jobId: job.id,
@@ -1255,7 +1416,10 @@ export class ApprovalService {
                 }) ?? Promise.resolve('default' as const))
               : 'default';
           // `deferred`: the integrator applies the job transition after its effect (e.g. the merge).
-          if (req.kind === 'gate' && hooked === 'default') {
+          if (queuedSwitch) {
+            // §13.3: the job stays QUEUED; the usage-limit service records the outcome, the dispatcher acts on it.
+            workerMessage = await this.deliver(tx, req, status, user.id, now, reason);
+          } else if (req.kind === 'gate' && hooked === 'default') {
             const t = await this.jobs.transitionWithin(
               tx,
               job.id,
@@ -1418,7 +1582,8 @@ export class ApprovalService {
           AND (r.expires_at <= $1
                OR j.lease_epoch <> r.epoch
                OR j.current_attempt_id IS DISTINCT FROM r.attempt_id
-               OR (r.kind = 'gate' AND j.state <> 'AWAITING_APPROVAL')
+               OR (r.kind = 'gate' AND j.state <> 'AWAITING_APPROVAL'
+                   AND NOT (r.action = 'runtime.fallback' AND r.requested_by_type = 'system' AND j.state = 'QUEUED'))
                OR (r.kind = 'in_run' AND j.state NOT IN ('STARTING', 'RUNNING', 'VERIFYING')
                    AND NOT (r.pause_requested_at IS NOT NULL AND j.state = 'PAUSED')))
         ORDER BY r.expires_at
@@ -1828,7 +1993,10 @@ export class ApprovalService {
       },
       tx,
     );
-    if (req.kind === 'in_run') {
+    if (isQueuedSwitch(req)) {
+      // §13.3: a queued job's runtime switch question — never cancels the job (it keeps waiting for the reset).
+      await this.deliver(tx, req, status, 'system', now, null);
+    } else if (req.kind === 'in_run') {
       // Tell the waiting worker so it does not hang; it drops the message if its epoch moved on. A paused job's
       // request goes to the pause service instead (nothing waits on the worker).
       await this.deliver(tx, req, status, 'system', now, null);
@@ -1867,6 +2035,7 @@ export class ApprovalService {
         status,
         userId: (status === 'approved' || status === 'denied') && UUID.test(decidedBy) ? decidedBy : null,
         reason,
+        ...(isQueuedSwitch(req) ? { queued: true } : {}),
       });
       return null;
     }
