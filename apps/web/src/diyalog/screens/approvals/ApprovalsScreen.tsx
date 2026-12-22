@@ -343,8 +343,13 @@ function Decisions(props: { readonly decisions: readonly ApprovalDecision[] }): 
 }
 
 function effectText(r: ApprovalRequest, t: Messages): string {
+  // p11-usage-limit-fallback §13.3: a queued job's runtime switch question is a gate request that never fails the job.
+  if (r.action === 'runtime.fallback') {
+    return r.runtimeSwitch?.queued === true
+      ? t.needs.effect.runtimeSwitchQueued
+      : t.needs.effect.runtimeSwitch;
+  }
   if (r.kind === 'gate') return t.needs.effect.gate;
-  if (r.action === 'runtime.fallback') return t.needs.effect.runtimeSwitch;
   if (r.status === 'pending' && r.jobPaused) return t.needs.effect.paused;
   return t.needs.effect.waiting;
 }

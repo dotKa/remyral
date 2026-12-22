@@ -48,7 +48,32 @@ import type { RuntimeAccountService } from '../runtime-accounts/service.js';
 import type { ApprovalService } from '../approvals/service.js';
 
 /** p11-usage-limit-fallback §13.2: the approval calls the usage-limit service needs ("ask before switching runtime"). */
-export type SwitchApprovals = Pick<ApprovalService, 'openSwitchWithin' | 'withdrawSwitchWithin'>;
+export type SwitchApprovals = Pick<
+  ApprovalService,
+  'openSwitchWithin' | 'openQueuedSwitchWithin' | 'withdrawSwitchWithin'
+>;
+
+/** §13.3: one runtime option the dispatcher passed over, with the reasons it could not start. */
+export interface PassedOption {
+  readonly runtime: string;
+  readonly index: number;
+  readonly reasons: readonly ReasonSummary[];
+}
+
+/**
+ * §13.3: what the dispatcher does with a placement it found: `go` assigns it; `wait` keeps the job QUEUED with these
+ * reasons (it waits for the reset or a person's approval of the switch); `skip` — the job is no longer QUEUED.
+ */
+export type SwitchGate =
+  | { readonly kind: 'go' }
+  | { readonly kind: 'wait'; readonly reasons: readonly ReasonSummary[] }
+  | { readonly kind: 'skip' };
+
+/** Reason codes that by themselves mean "a usage limit holds this runtime" (`provider_paused` needs an episode). */
+const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set(['usage_limited', 'account_limited']);
+/** §13.3: the reason `cause` the console says as "the project asks before switching runtime". */
+export const SWITCH_ASKED_CAUSE = 'switch_asked';
+const GO: SwitchGate = { kind: 'go' };
 
 /**
  * p11-usage-limit-fallback (docs/design/p11-usage-limit-fallback.md, ADR-0040): what happens when a runtime hits its
@@ -456,6 +481,156 @@ export class UsageLimitService {
       (e) => e.reset_at !== null && e.reset_at.getTime() <= horizon,
     );
     return !known;
+  }
+
+  /**
+   * p11-usage-limit-fallback §13.3: "ask before switching runtime" for a job that has not started (QUEUED). Called by
+   * the dispatcher for the placement it found, before it assigns it.
+   *
+   * - The placement is a fallback option (index > 0) and the job's own runtime (option 0) was passed over because of a
+   *   usage limit (`usage_limited` / `account_limited`, or `provider_paused` while a usage-limit episode of that runtime
+   *   is open) and the project's policy (else the workspace default) has `askBeforeSwitch`: the job does not move. Its
+   *   latest question of this wait (same attempt and epoch) decides: approved → `go`; pending, rejected or expired →
+   *   `wait` (for the reset); none yet, or the last one was withdrawn → one request is opened (`wait`). One request per
+   *   job and wait, never one per dispatch pass.
+   * - Any other placement (own runtime, or a fallback for another reason): `go`; a pending question of the job is
+   *   withdrawn — the limit reset first (or no longer holds the job).
+   *
+   * Without the approval service (or with the setting off) every placement is `go`, exactly as before.
+   */
+  async switchGate(
+    job: Pick<JobRecord, 'id' | 'project'>,
+    input: {
+      readonly chosen: { readonly index: number; readonly runtime: string };
+      readonly passed: readonly PassedOption[];
+      /** The runtimes of the job's fallback options (index > 0), in order. */
+      readonly targets: readonly string[];
+    },
+  ): Promise<SwitchGate> {
+    const approvals = this.deps.approvals?.() ?? null;
+    if (approvals === null) return GO;
+    const first = input.passed[0];
+    const limit = input.chosen.index > 0 && first?.index === 0 ? await this.#limitHolding(first) : null;
+    if (limit === null) {
+      await this.#withdrawQueued(
+        job.id,
+        approvals,
+        input.chosen.index === 0
+          ? 'the usage limit reset first: the job starts on its own runtime'
+          : 'the job is no longer held by a usage limit',
+      );
+      return GO;
+    }
+    const { policy } = await effectivePolicy(this.deps.pool, job.project);
+    if (policy.askBeforeSwitch !== true) return GO;
+    const targets = [...new Set(input.targets.map((r) => runtimeName(r)))];
+    const reasons = first === undefined ? [] : askedReasons(first.reasons);
+    return withTransaction(this.deps.pool, async (tx): Promise<SwitchGate> => {
+      const { rows: jr } = await tx.query<{
+        state: JobState;
+        lease_epoch: number;
+        current_attempt_id: string | null;
+      }>('SELECT state, lease_epoch, current_attempt_id FROM jobs WHERE id = $1 FOR UPDATE', [job.id]);
+      const j = jr[0];
+      if (j?.state !== 'QUEUED') return { kind: 'skip' };
+      const { rows: asked } = await tx.query<{ id: string; status: string }>(
+        `SELECT id, status FROM approval_requests
+          WHERE job_id = $1 AND action = 'runtime.fallback' AND kind = 'gate' AND requested_by_type = 'system'
+            AND attempt_id IS NOT DISTINCT FROM $2 AND epoch = $3
+          ORDER BY created_at DESC, id DESC`,
+        [job.id, j.current_attempt_id, j.lease_epoch],
+      );
+      const latest = asked[0];
+      if (latest?.status === 'approved') return GO;
+      if (latest !== undefined && latest.status !== 'cancelled') return { kind: 'wait', reasons };
+      const opened = await approvals.openQueuedSwitchWithin(tx, {
+        jobId: job.id,
+        attemptId: j.current_attempt_id,
+        epoch: j.lease_epoch,
+        seq: asked.length,
+        summary: queuedSwitchSummary(limit.runtime, limit.resetAt, targets),
+        // Like the parked question (bounded by the pause retention): the reset withdraws it rather than letting it expire.
+        notAfter: new Date(limit.until.getTime() + DAY_MS),
+        facts: {
+          limitedRuntime: limit.runtime,
+          resetAt: limit.resetAt?.toISOString() ?? null,
+          to: targets,
+        },
+      });
+      if (opened.outcome === 'pending') {
+        await this.deps.audit.record(
+          {
+            actor: SYSTEM,
+            action: 'job.usage_limit.switch_requested',
+            target: `job:${job.id}`,
+            outcome: 'success',
+            metadata: {
+              queued: true,
+              runtime: limit.runtime,
+              to: targets,
+              requestId: opened.requestId,
+              expiresAt: opened.expiresAt.toISOString(),
+            },
+          },
+          tx,
+        );
+      }
+      return { kind: 'wait', reasons };
+    });
+  }
+
+  /**
+   * §13.3: the usage limit that made the dispatcher pass over the job's own runtime, or null when it was passed over for
+   * another reason (busy, offline, not installed, …). `until`: when the job's own runtime is expected back.
+   */
+  async #limitHolding(
+    first: PassedOption,
+  ): Promise<{ runtime: string; until: Date; resetAt: Date | null } | null> {
+    const limitReasons = first.reasons.filter(
+      (r) => USAGE_LIMIT_CODES.has(r.code) || r.code === 'provider_paused',
+    );
+    if (limitReasons.length === 0) return null;
+    const now = this.clock();
+    const episodes = await this.#openEpisodes(first.runtime, now);
+    // `provider_paused` alone is any provider pause (p4); it is a usage limit only while one of its episodes is open.
+    if (episodes.length === 0 && !limitReasons.some((r) => USAGE_LIMIT_CODES.has(r.code))) return null;
+    const times = [
+      ...limitReasons.flatMap((r) => (r.until === undefined ? [] : [Date.parse(r.until)])),
+      ...episodes.map((e) => e.resume_at.getTime()),
+    ].filter((t) => Number.isFinite(t) && t > now.getTime());
+    const resets = episodes.flatMap((e) => (e.reset_at === null ? [] : [e.reset_at.getTime()]));
+    return {
+      runtime: first.runtime,
+      until: new Date(times.length === 0 ? now.getTime() + 3_600_000 : Math.min(...times)),
+      resetAt: resets.length === 0 ? null : new Date(Math.min(...resets)),
+    };
+  }
+
+  /** §13.3: withdraws a pending "start on another runtime?" question of a queued job (it no longer applies). */
+  async #withdrawQueued(jobId: string, approvals: SwitchApprovals, why: string): Promise<void> {
+    const { rows } = await this.deps.pool.query<{ id: string }>(
+      `SELECT id FROM approval_requests
+        WHERE job_id = $1 AND status = 'pending' AND action = 'runtime.fallback' AND kind = 'gate'
+          AND requested_by_type = 'system'`,
+      [jobId],
+    );
+    for (const r of rows) {
+      await withTransaction(this.deps.pool, async (tx) => {
+        // Lock order: job, then request.
+        await tx.query('SELECT 1 FROM jobs WHERE id = $1 FOR UPDATE', [jobId]);
+        if (!(await approvals.withdrawSwitchWithin(tx, r.id, why))) return;
+        await this.deps.audit.record(
+          {
+            actor: SYSTEM,
+            action: 'job.usage_limit.switch_withdrawn',
+            target: `job:${jobId}`,
+            outcome: 'success',
+            metadata: { queued: true, requestId: r.id, why },
+          },
+          tx,
+        );
+      });
+    }
   }
 
   /**
@@ -1152,8 +1327,13 @@ export class UsageLimitService {
       readonly status: 'approved' | 'denied' | 'expired' | 'cancelled';
       readonly userId: string | null;
       readonly reason: string | null;
+      readonly queued?: boolean;
     },
   ): Promise<void> {
+    if (input.queued === true) {
+      await this.#onQueuedSwitchClosed(tx, input);
+      return;
+    }
     const now = this.clock();
     const { rows } = await tx.query<{
       id: string;
@@ -1228,6 +1408,41 @@ export class UsageLimitService {
           requestId: input.requestId,
           // The job keeps waiting for the reset (the existing wait path).
           waitsUntil: 'reset',
+          ...(input.reason === null ? {} : { reason: input.reason.slice(0, 300) }),
+        },
+      },
+      tx,
+    );
+  }
+
+  /**
+   * §13.3: a queued job's "start on another runtime?" request closed. Nothing moves here: the dispatcher reads the
+   * request on its next pass (approved → the job is placed on a fallback; rejected / expired → it keeps waiting for the
+   * reset). Audited like the parked case; a withdrawal (`cancelled`) is audited where it happens.
+   */
+  async #onQueuedSwitchClosed(
+    tx: Tx,
+    input: {
+      readonly requestId: string;
+      readonly jobId: string;
+      readonly status: 'approved' | 'denied' | 'expired' | 'cancelled';
+      readonly userId: string | null;
+      readonly reason: string | null;
+    },
+  ): Promise<void> {
+    if (input.status === 'cancelled') return;
+    const outcome =
+      input.status === 'approved' ? 'approved' : input.status === 'denied' ? 'rejected' : 'expired';
+    await this.deps.audit.record(
+      {
+        actor: input.userId === null ? SYSTEM : { type: 'user', id: input.userId },
+        action: `job.usage_limit.switch_${outcome}`,
+        target: `job:${input.jobId}`,
+        outcome: 'success',
+        metadata: {
+          queued: true,
+          requestId: input.requestId,
+          ...(outcome === 'approved' ? {} : { waitsUntil: 'reset' }),
           ...(input.reason === null ? {} : { reason: input.reason.slice(0, 300) }),
         },
       },
@@ -1693,6 +1908,29 @@ export function switchSummary(runtime: string, resetAt: Date | null, targets: re
   return `Usage limit on ${runtimeName(runtime)}${
     resetAt === null ? ' (reset time not reported)' : ` (resets at ${resetAt.toISOString()})`
   }. Continue this job on ${targets.join(' / ') || 'a fallback runtime'} in the same workspace now? If not, it keeps waiting for the reset.`;
+}
+
+/** §13.3: the card summary of a queued job's question (machine text only). */
+export function queuedSwitchSummary(
+  runtime: string,
+  resetAt: Date | null,
+  targets: readonly string[],
+): string {
+  return `Usage limit on ${runtimeName(runtime)}${
+    resetAt === null ? '' : ` (resets at ${resetAt.toISOString()})`
+  }. This job has not started yet: start it on ${targets.join(' / ') || 'a fallback runtime'} now? If not, it waits for the reset.`;
+}
+
+/**
+ * §13.3: the wait reasons of a job that waits for the reset or a person's approval of the switch — its own runtime's
+ * reasons, the usage-limit ones marked with the {@link SWITCH_ASKED_CAUSE} cause (the console says why it waits).
+ */
+export function askedReasons(reasons: readonly ReasonSummary[]): ReasonSummary[] {
+  return reasons.map((r) =>
+    USAGE_LIMIT_CODES.has(r.code) || r.code === 'provider_paused'
+      ? { ...r, params: { ...(r.params ?? {}), cause: SWITCH_ASKED_CAUSE } }
+      : r,
+  );
 }
 
 function validDate(s: string | undefined | null): Date | null {

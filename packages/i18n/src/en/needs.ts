@@ -68,6 +68,8 @@ export default {
     waiting: 'The running agent is waiting for this decision.',
     runtimeSwitch:
       'If approved the job continues on the fallback runtime in the same workspace at once; if denied or expired it waits for the limit to reset.',
+    runtimeSwitchQueued:
+      'If approved the job starts on the fallback runtime now; if denied or expired it waits for the limit to reset.',
   },
   requester: {
     machine: 'machine',
@@ -163,6 +165,8 @@ export default {
     switchPlan: 'Plan steps ([x] = finished)',
     switchLast: 'Its last message',
     switchNoHandoff: 'The machine sent no handoff (older version).',
+    switchQueued:
+      'The job has not started yet: the fallback runtime starts it from the beginning, so there is nothing to hand over.',
   },
   until: {
     now: 'now',

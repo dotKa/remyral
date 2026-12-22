@@ -46,14 +46,27 @@ describe('runtime.fallback approval', () => {
       limitedRuntime: 'codex',
       resetAt: '2026-12-21T10:00:00.000Z',
       to: ['Pi'],
+      queued: false,
       handoff: { fromRuntime: 'codex', changes: ' a.ts | 2 +-', plan: null, lastMessage: 'half way' },
     });
     expect(parseRuntimeSwitch({ to: 'x', handoff: { changes: 'x' } })).toEqual({
       limitedRuntime: null,
       resetAt: null,
       to: [],
+      queued: false,
       handoff: null,
     });
+    // §13.3: a queued job's question (no machine, no handoff).
+    expect(
+      parseRuntimeSwitch({
+        limitedRuntime: 'codex',
+        resetAt: null,
+        to: ['Pi'],
+        workerId: null,
+        queued: true,
+        handoff: null,
+      })?.queued,
+    ).toBe(true);
   });
 
   it('the card shows the limit, the target and the handoff as text', () => {
@@ -64,6 +77,7 @@ describe('runtime.fallback approval', () => {
             limitedRuntime: 'codex',
             resetAt: '2026-12-21T10:00:00.000Z',
             to: ['Pi'],
+            queued: false,
             handoff: {
               fromRuntime: 'codex',
               changes: ' progress.txt | 1 +\n 1 file changed, 1 insertion(+)',
@@ -88,7 +102,13 @@ describe('runtime.fallback approval', () => {
     render(
       <I18nProvider locale="tr">
         <RuntimeSwitchCall
-          facts={{ limitedRuntime: 'claude-code', resetAt: null, to: ['Codex'], handoff: null }}
+          facts={{
+            limitedRuntime: 'claude-code',
+            resetAt: null,
+            to: ['Codex'],
+            queued: false,
+            handoff: null,
+          }}
         />
       </I18nProvider>,
     );
@@ -97,6 +117,29 @@ describe('runtime.fallback approval', () => {
     expect(card.textContent).toContain('Sıfırlanma zamanı bildirilmedi');
     expect(card.textContent).toContain('Makine bir devir notu göndermedi');
     expect(screen.queryByTestId('runtime-switch-handoff')).toBeNull();
+  });
+
+  it('a queued job (§13.3) says it has not started instead of "no handoff", in both languages', () => {
+    const facts = {
+      limitedRuntime: 'claude-code',
+      resetAt: '2026-12-21T10:00:00.000Z',
+      to: ['Codex'],
+      queued: true,
+      handoff: null,
+    };
+    const { unmount } = render(
+      <I18nProvider locale="en">
+        <RuntimeSwitchCall facts={facts} />
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId('runtime-switch-no-handoff').textContent).toContain('has not started yet');
+    unmount();
+    render(
+      <I18nProvider locale="tr">
+        <RuntimeSwitchCall facts={facts} />
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId('runtime-switch-no-handoff').textContent).toContain('henüz başlamadı');
   });
 });
 

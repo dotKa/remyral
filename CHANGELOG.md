@@ -6,6 +6,16 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Fixed
+
+- Usage limits, "Ask before switching runtime" (#60): a new job created while its own runtime is still at its usage
+  limit is no longer placed on a fallback runtime without asking. With the setting on (project policy, else the
+  workspace default) it stays queued and gets its own `runtime.fallback` approval card, opened once per job (not on
+  every scheduling pass) and only when a fallback could take it now: approve → it starts on the fallback; reject or
+  expiry → it waits for the reset; the reset first → the card is withdrawn and it starts on its own runtime. The queue
+  screen says why it waits. Auto / autonomy modes still cannot grant it; with the setting off nothing changes. No
+  migration and no worker change (docs/design/p11-usage-limit-fallback.md §13.3).
+
 ## [0.11.0] - 2026-12-22
 
 ### Added

@@ -35,6 +35,8 @@ const sharedLoginRace = (v: ReasonVars): string =>
   `${onM(v)} iki ${rtName(v)} çalışması paylaşılan abonelik girişini aynı anda yeniledi; giriş büyük olasılıkla artık geçerli değil. Yeniden giriş yap; oradaki abonelik işleri artık tek tek çalışır.`;
 const doesNotTakeProject = (v: ReasonVars): string => `${M(v)} bu projeden iş almıyor.`;
 const offline = (v: ReasonVars): string => `${M(v)} çevrim dışı.`;
+const switchAsked =
+  'İşin runtime’ı kullanım limitinde ve proje runtime değiştirmeden önce soruyor: iş limitin sıfırlanmasını bekler ya da “Runtime değişikliği” isteği onaylanınca yedek runtime’la başlar.';
 
 export default {
   codes: {
@@ -158,19 +160,28 @@ export default {
     draining: (v: ReasonVars) => `${M(v)} elindeki işleri bitiriyor ve yenilerini almıyor.`,
     no_workers: (_v: ReasonVars) => 'Bu işi çalıştırabilecek bir makine yok.',
     // Quotas (p4-quotas, p6-quota-scheduling, p11-usage-limit-fallback, p13-runtime-accounts).
-    provider_paused: (_v: ReasonVars) =>
-      'Runtime bu makinede kullanım sınırına ulaştı (abonelik ya da sağlayıcı kotası); sınır sıfırlanınca iş yeniden başlar.',
+    provider_paused: {
+      default: (_v: ReasonVars) =>
+        'Runtime bu makinede kullanım sınırına ulaştı (abonelik ya da sağlayıcı kotası); sınır sıfırlanınca iş yeniden başlar.',
+      switch_asked: (_v: ReasonVars) => switchAsked,
+    },
     account_concurrency: (_v: ReasonVars) => 'Hesap aynı anda çalıştırabileceği kadar iş çalıştırıyor.',
     budget_exceeded: (_v: ReasonVars) => 'Bu işin bütçesi tükendi.',
     deferred_off_peak: (_v: ReasonVars) => 'İş, projesinin yoğun olmayan saat aralığını bekliyor.',
     provider_usage_limit: (_v: ReasonVars) =>
       'Runtime sağlayıcısının kullanım sınırına takıldı. İş, projenin kullanım sınırı politikasına göre sıfırlanmayı bekler ya da bir yedek runtime ile sürer.',
-    usage_limited: (_v: ReasonVars) =>
-      'Bu runtime’ın kimlik bilgisi ya da modeli sıfırlanana kadar kullanım sınırında; işin başka bir runtime’ı onun yerine çalışabilir.',
+    usage_limited: {
+      default: (_v: ReasonVars) =>
+        'Bu runtime’ın kimlik bilgisi ya da modeli sıfırlanana kadar kullanım sınırında; işin başka bir runtime’ı onun yerine çalışabilir.',
+      switch_asked: (_v: ReasonVars) => switchAsked,
+    },
     paid_fallback_not_allowed: (v: ReasonVars) =>
       `Yedek runtime ${onM(v)} API anahtarıyla çalışırdı (token başına ücretli); proje ücretli yedeklere izin vermiyor.`,
-    account_limited: (v: ReasonVars) =>
-      `Bu runtime’ın ${onM(v)} tüm hesapları kullanım limitinde; iş ilk sıfırlanmayı bekler ya da başka bir hesap / yedekle sürer.`,
+    account_limited: {
+      default: (v: ReasonVars) =>
+        `Bu runtime’ın ${onM(v)} tüm hesapları kullanım limitinde; iş ilk sıfırlanmayı bekler ya da başka bir hesap / yedekle sürer.`,
+      switch_asked: (_v: ReasonVars) => switchAsked,
+    },
     // p22-runtime-diagnostics: why a runtime process died (the worker's diagnosis), function job network errors.
     runtime_crashed: {
       default: (v: ReasonVars) =>

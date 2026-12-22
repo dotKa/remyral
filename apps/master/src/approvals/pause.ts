@@ -1287,7 +1287,8 @@ export async function jobPauseFacts(db: Queryable, jobId: string, now: Date): Pr
   const { rows: eligible } = await db.query<{ ok: boolean }>(
     `SELECT (j.state IN ('FAILED', 'CANCELLED')
              AND EXISTS (SELECT 1 FROM approval_requests r WHERE r.job_id = j.id AND r.status = 'expired'
-                           AND (r.kind = 'gate' OR r.attempt_id = j.current_attempt_id))) AS ok
+                           AND r.action <> 'runtime.fallback'
+                       AND (r.kind = 'gate' OR r.attempt_id = j.current_attempt_id))) AS ok
        FROM jobs j WHERE j.id = $1`,
     [jobId],
   );

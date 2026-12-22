@@ -26,6 +26,8 @@ const sharedLoginRace = (v: ReasonVars): string =>
   `Two ${rtName(v)} runs on ${machine(v)} refreshed the shared subscription login at the same time, so it is probably no longer valid. Log in again; subscription jobs there now run one at a time.`;
 const doesNotTakeProject = (v: ReasonVars): string => `${Machine(v)} does not take work for this project.`;
 const offline = (v: ReasonVars): string => `${Machine(v)} is offline.`;
+const switchAsked =
+  'The job’s runtime is at its usage limit and the project asks before switching runtime: the job waits for the reset, or starts on a fallback runtime once its “Runtime switch” request is approved.';
 
 export default {
   codes: {
@@ -135,19 +137,28 @@ export default {
     updating: (v: ReasonVars) => `${Machine(v)} is updating and takes no new work for now.`,
     draining: (v: ReasonVars) => `${Machine(v)} is finishing its jobs and takes no new ones.`,
     no_workers: (_v: ReasonVars) => 'No machine can run this job.',
-    provider_paused: (_v: ReasonVars) =>
-      'The runtime reached its usage limit on this machine (subscription or provider quota); work starts again when it resets.',
+    provider_paused: {
+      default: (_v: ReasonVars) =>
+        'The runtime reached its usage limit on this machine (subscription or provider quota); work starts again when it resets.',
+      switch_asked: (_v: ReasonVars) => switchAsked,
+    },
     account_concurrency: (_v: ReasonVars) => 'The account is already running as many jobs as it may.',
     budget_exceeded: (_v: ReasonVars) => 'The budget for this work is used up.',
     deferred_off_peak: (_v: ReasonVars) => 'The job waits for its project’s off-peak window.',
     provider_usage_limit: (_v: ReasonVars) =>
       'The runtime hit its provider’s usage limit. The job waits for the reset or continues on a fallback, as the project’s usage-limit policy says.',
-    usage_limited: (_v: ReasonVars) =>
-      'This runtime’s credential or model is at its usage limit until it resets; another runtime of the job may run instead.',
+    usage_limited: {
+      default: (_v: ReasonVars) =>
+        'This runtime’s credential or model is at its usage limit until it resets; another runtime of the job may run instead.',
+      switch_asked: (_v: ReasonVars) => switchAsked,
+    },
     paid_fallback_not_allowed: (v: ReasonVars) =>
       `The fallback runtime would run with an API key on ${machine(v)} (billed per token); the project does not allow paid fallbacks.`,
-    account_limited: (v: ReasonVars) =>
-      `Every account of this runtime on ${machine(v)} is at its usage limit; the job waits for the first reset or continues on another account / fallback.`,
+    account_limited: {
+      default: (v: ReasonVars) =>
+        `Every account of this runtime on ${machine(v)} is at its usage limit; the job waits for the first reset or continues on another account / fallback.`,
+      switch_asked: (_v: ReasonVars) => switchAsked,
+    },
     runtime_crashed: {
       default: (v: ReasonVars) =>
         `${rt(v)} stopped unexpectedly on ${machine(v)}. The job's details show its exit and last error lines; it is retried automatically when the security policy allows.`,

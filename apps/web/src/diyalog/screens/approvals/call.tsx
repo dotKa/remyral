@@ -415,7 +415,9 @@ export function RuntimeSwitchCall(props: { readonly facts: RuntimeSwitch }): Rea
         )}
       </ul>
       {h === null ? (
-        <p className="m-0 text-[0.8125rem] text-dy-muted">{c.switchNoHandoff}</p>
+        <p className="m-0 text-[0.8125rem] text-dy-muted" data-testid="runtime-switch-no-handoff">
+          {f.queued ? c.switchQueued : c.switchNoHandoff}
+        </p>
       ) : (
         <div className="grid gap-2" data-testid="runtime-switch-handoff">
           <h4 className="m-0 text-[0.8125rem] font-bold text-dy-muted">{c.switchHandoff}</h4>

@@ -313,3 +313,54 @@ work; and nobody can look at the state before the switch.
   target, files changed, plan steps, last message). Job page pause card: "waiting for an approval to continue on …"
   with a link to the card, or the rejected / expired note.
 - **Rollout.** Needs the new worker for the handoff on the card (older workers: the card says no handoff was sent).
+
+### 13.3 New jobs while the limit holds (issue #60)
+
+**Gap.** §13.2 asks only for an attempt that hits the limit while it runs. A job created (or requeued) while its own
+runtime is still at its usage limit was placed directly on a fallback by the dispatcher (§5: the option is passed over
+and `mayFallThrough` lets the next one try) — a switch the owner asked to be asked about.
+
+**Decision.** The same question, for a QUEUED job, decided where the placement happens.
+
+- **Where.** `Orchestrator.#dispatch`, once `place()` found a machine for an option and before `#assign`: the optional
+  `OrchestratorUsageLimits.switchGate` (absent: unchanged). `UsageLimitService.switchGate` asks only when **all** hold:
+  the placement is a fallback option (index > 0); option 0 was passed over because of a usage limit
+  (`usage_limited` / `account_limited`, or `provider_paused` while a usage-limit episode of that runtime is open — a
+  plain provider pause is not a usage limit); the effective policy (project, else workspace default, as §13.2) has
+  `askBeforeSwitch`; the approval service is wired. `auto`'s near-reset wait (§5) is decided before (no fallback, no
+  question). A busy own runtime falling through (p6) is not a usage limit and is never asked about.
+- **Only when it matters.** The question is opened only for a fallback placement that exists now (a machine was found),
+  so approving it really starts the job; while no fallback can run the job just waits as before.
+- **One request per job and wait.** The job's requests of this wait are its `runtime.fallback` requests of the same
+  attempt (NULL for a job that never started) and epoch. Latest approved → `go` (assigned to the fallback); pending,
+  denied or expired → `wait` (no new card: reject / expiry = wait for the reset); none, or the latest was withdrawn →
+  open one, approval key `runtime-fallback:queued:<epoch>:<n>` (n = earlier requests of this wait; the unique key makes a
+  concurrent second open a no-op). The job row is locked while deciding. Dispatch passes re-evaluate the waiting job
+  every tick: none opens another card.
+- **Per job, not per limit.** Each queued job gets its own card, consistent with §13.2 (the decision, audit and the
+  "approve one, not the others" choice stay per job; one shared card per episode would need a new many-to-one table and
+  an "approve for all" semantic the parked case does not have). A queue of N jobs behind the same limit therefore shows
+  N cards — bounded by the queue, opened once each, and all withdrawn when the limit resets.
+- **The request.** `ApprovalService.openQueuedSwitchWithin`: kind **`gate`** (an in-run request needs an attempt and a
+  worker), `attempt_id` = the job's current attempt (NULL when it never started), `worker_id` NULL, requested by
+  `system`, action `runtime.fallback` with its §13.2 rule (operator, not grantable by autonomy or auto mode; a project
+  `deny` → no card, the job waits for the reset; not audited per pass). Expiry = min(the rule's expiry, the limit's end
+  + 24 h): the reset withdraws it rather than letting it expire. The card facts (limited runtime, reset, targets,
+  `queued: true`, no handoff, no worker) are kept in `details.runtimeSwitch` (the request has no pause episode; the
+  tool-call `details` parser ignores them). Unlike a merge gate the job stays **QUEUED** (not AWAITING_APPROVAL):
+  `isQueuedSwitch()` gives it its own staleness rule (applies while the job is QUEUED under the same attempt and
+  epoch), the sweeper leaves it alone in QUEUED, `decide()` hands its closure to the `SwitchDecisionHook` (`queued:
+  true`) instead of `approval_granted/denied`, and expiry never cancels the job. Expired `runtime.fallback` requests no
+  longer make a failed job "continuable" (they never stopped it).
+- **Decisions.** The hook only audits (`job.usage_limit.switch_approved` / `_rejected` / `_expired`, `queued: true`);
+  the next dispatch pass acts on the request's status (the orchestrator dispatches QUEUED jobs every tick). The reset
+  first: the dispatcher places the job on its own runtime and withdraws the pending request in that pass
+  (`approval.cancel` + `job.usage_limit.switch_withdrawn`); a job that leaves QUEUED otherwise (cancelled, placed
+  anywhere) makes it stale (the sweeper cancels it).
+- **Console.** Queue / job page: the usage-limit reason with `params.cause = switch_asked` ("…the project asks before
+  switching runtime: the job waits for the reset, or starts on a fallback once its request is approved", TR + EN).
+  Approvals: the same "Runtime switch" card; `runtimeSwitch.queued` says the job has not started (no handoff) and the
+  effect line says it starts on the fallback now. API additive: `runtimeSwitch.queued`, `runtimeSwitch.workerId`
+  nullable.
+- **Compatibility.** No migration (kind `gate`, `attempt_id` NULL, `details` and the `runtime.fallback` action exist
+  since 0005 / 0085 / 0225), no protocol message and no worker change; master ↔ worker messages are untouched.
