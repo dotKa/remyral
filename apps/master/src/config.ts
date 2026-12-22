@@ -75,6 +75,11 @@ const EnvSchema = z.object({
   // Anonymous download of installer bootstrap scripts and kits for releases with signed kits. They hold no
   // secret and verify everything they fetch; `false` = only the signed-in bundle download in the console.
   INSTALLER_PUBLIC_DOWNLOADS: z.enum(['true', 'false']).default('true'),
+  // Try-it mode (docs/ops/try-it-local.md, docs/design/try-it-local.md): `remyral-ctl try` runs the control plane on
+  // http://127.0.0.1:<port> of one machine. Accepted only with a loopback http PUBLIC_ORIGIN (never with a real domain);
+  // it renames the session cookies (no `__Host-` prefix, no Secure flag — Safari drops both on http://localhost) and
+  // answers only requests addressed to a loopback host (src/http/try-local.ts). Off by default; never for production.
+  REMYRAL_TRY_LOCAL: z.enum(['true', 'false']).default('false'),
   // p14-workflow-engine (ADR-0055): the new workflow engine. WORKFLOW_ENGINE_V2: v2 documents (typed nodes) may be
   // saved and run on engine 2. WORKFLOW_ENGINE_V2_FOR_V1: version-1 (AI-only) documents start on engine 2 as well
   // (parity proven first; flipped in 14.5). Both off by default: every workflow runs on engine 1 unchanged.
@@ -356,6 +361,11 @@ export interface MasterConfig {
   readonly installers: { readonly publicOrigin: string | null; readonly publicDownloads: boolean };
   /** p19-ide W2: the IDE origin (IDE_ORIGIN; null: Tam IDE is not configured). */
   readonly ide: { readonly origin: string | null };
+  /**
+   * Try-it mode (REMYRAL_TRY_LOCAL=true): the loopback http origin the console is served on; null = off (every real
+   * install). Validated by {@link tryLocalOf}: only an `http://127.0.0.1:<port>` / `http://localhost:<port>` origin.
+   */
+  readonly tryLocal: { readonly origin: string } | null;
   /** p14-workflow-engine: engine-2 flags (WORKFLOW_ENGINE_V2, WORKFLOW_ENGINE_V2_FOR_V1). */
   readonly workflowEngine: { readonly v2: boolean; readonly v2ForV1: boolean };
   /** p6-skills: trusted skills public keys (empty: skill uploads are refused, jobs get no skills). */
@@ -699,6 +709,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cwd: string = p
   const sso = ssoConfig(e, abs, problems);
   const installerOrigin = publicOrigin(e.PUBLIC_ORIGIN, e.NOTIFY_PUBLIC_URL, problems);
   const ideOrigin = ideOriginOf(e.IDE_ORIGIN, installerOrigin, problems);
+  const tryLocal = tryLocalOf(e, installerOrigin, problems);
   if (
     e.AUTH_REMEMBER_IDLE_DAYS > 0 &&
     e.AUTH_REMEMBER_ABSOLUTE_DAYS > 0 &&
@@ -773,6 +784,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cwd: string = p
       publicDownloads: e.INSTALLER_PUBLIC_DOWNLOADS === 'true',
     },
     ide: { origin: ideOrigin },
+    tryLocal,
     workflowEngine: {
       v2: e.WORKFLOW_ENGINE_V2 === 'true',
       v2ForV1: e.WORKFLOW_ENGINE_V2_FOR_V1 === 'true',
@@ -1044,6 +1056,42 @@ function ideOriginOf(
   }
   return origin;
 }
+
+/**
+ * Try-it mode (REMYRAL_TRY_LOCAL): refused unless the console origin is plain http on a loopback name — the relaxed
+ * cookies must never be issued to a browser that reached the master over a network. Features that need their own
+ * https origin or Secure cookies (Tam IDE, Coolify SSO) are refused in this mode.
+ */
+export function tryLocalOf(
+  e: {
+    readonly REMYRAL_TRY_LOCAL: 'true' | 'false';
+    readonly IDE_ORIGIN?: string | undefined;
+    readonly SSO_CONSOLE_ORIGIN?: string | undefined;
+  },
+  consoleOrigin: string | null,
+  problems: string[],
+): { readonly origin: string } | null {
+  if (e.REMYRAL_TRY_LOCAL !== 'true') return null;
+  const before = problems.length;
+  let url: URL | null;
+  try {
+    url = consoleOrigin === null ? null : new URL(consoleOrigin);
+  } catch {
+    url = null;
+  }
+  if (url === null || url.protocol !== 'http:' || !TRY_LOCAL_HOSTS.has(url.hostname)) {
+    problems.push(
+      'REMYRAL_TRY_LOCAL: needs PUBLIC_ORIGIN=http://127.0.0.1:<port> (or http://localhost:<port>); try-it mode is ' +
+        'for one machine only and never runs on a domain',
+    );
+  }
+  if (e.IDE_ORIGIN !== undefined)
+    problems.push('IDE_ORIGIN: not available in try-it mode (REMYRAL_TRY_LOCAL)');
+  if (e.SSO_CONSOLE_ORIGIN !== undefined)
+    problems.push('SSO_CONSOLE_ORIGIN: not available in try-it mode (REMYRAL_TRY_LOCAL)');
+  return problems.length === before && url !== null ? { origin: url.origin } : null;
+}
+const TRY_LOCAL_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost']);
 
 /** PUBLIC_ORIGIN, else the origin of NOTIFY_PUBLIC_URL; https only (http only for loopback). */
 function list(v: string): string[] {

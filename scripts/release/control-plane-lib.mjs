@@ -20,6 +20,9 @@ export const REGISTRY = /^[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?(\/[a-z0-9._-]+)*$/;
 export const BUNDLE_FILES = Object.freeze([
   'compose.yaml',
   'compose.selfhost.yaml',
+  // Try-it mode (`remyral-ctl try`, docs/ops/try-it-local.md): the loopback-only overlay and its proxy routes.
+  'compose.try.yaml',
+  'try-proxy.yml',
   'remyral-ctl',
   'install.sh',
   'NOTES.md',

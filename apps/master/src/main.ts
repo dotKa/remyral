@@ -268,6 +268,7 @@ async function main(): Promise<void> {
     relatedWork: config.relatedWork,
     // p19-ide W2: the IDE origin (IDE_ORIGIN; unset: Tam IDE off).
     ide: config.ide,
+    tryLocal: config.tryLocal,
     // p10-semantic-defaults-chat: switch project knowledge on for existing projects without a choice (once).
     semanticDefaults: { backfillOnStart: true },
     trustProxyHops: config.trustProxyHops,
@@ -340,6 +341,13 @@ async function main(): Promise<void> {
       ...(config.notifications.publicUrl === null ? {} : { publicUrl: config.notifications.publicUrl }),
     },
   });
+
+  if (config.tryLocal !== null) {
+    app.log.warn(
+      { origin: config.tryLocal.origin },
+      'TRY-IT MODE (REMYRAL_TRY_LOCAL): local trial on this machine only — plain http on loopback, not for production',
+    );
+  }
 
   const metricsCfg = config.telemetry.metrics;
   const metricsServer =

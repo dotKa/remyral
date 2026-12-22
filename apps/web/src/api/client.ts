@@ -14,6 +14,12 @@ import { announceOwnAction } from '../lib/ownActions';
 
 export const API_PREFIX = '/api';
 export const CSRF_COOKIE = '__Host-ras-csrf';
+/**
+ * Try-it mode (`remyral-ctl try`, docs/ops/try-it-local.md): on plain `http://127.0.0.1` the master hands out the same
+ * cookie as `remyral-try-ras-csrf` (Safari drops `__Host-` / Secure cookies on http://localhost). Read only on an http
+ * page; on https the `__Host-` cookie is the only one.
+ */
+export const TRY_CSRF_COOKIE = 'remyral-try-ras-csrf';
 export const CSRF_HEADER = 'X-CSRF-Token';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -88,6 +94,16 @@ export function readCookie(name: string, cookieString: string = document.cookie)
     }
   }
   return null;
+}
+
+/** The CSRF double-submit token: the `__Host-` cookie, or (plain-http try-it mode only) its `remyral-try-` twin. */
+export function readCsrfToken(
+  cookieString: string = document.cookie,
+  protocol: string = typeof location === 'undefined' ? 'https:' : location.protocol,
+): string | null {
+  const token = readCookie(CSRF_COOKIE, cookieString);
+  if (token !== null || protocol !== 'http:') return token;
+  return readCookie(TRY_CSRF_COOKIE, cookieString);
 }
 
 export function parseRetryAfter(value: string | null, now: number = Date.now()): number | null {
@@ -313,7 +329,7 @@ async function fetchRaw(method: HttpMethod, path: string, opts: RequestOptions):
   else if (opts.rawBody !== undefined)
     headers['Content-Type'] = opts.contentType ?? 'application/octet-stream';
   if (method !== 'GET') {
-    const token = readCookie(CSRF_COOKIE, cookieSource(opts));
+    const token = readCsrfToken(cookieSource(opts));
     if (token) headers[CSRF_HEADER] = token;
     // p9-notification-sound: notifications right after this are the echo of the user's own action.
     announceOwnAction(method, path);

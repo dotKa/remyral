@@ -14,8 +14,9 @@
 //                                                  [--notes <CHANGELOG section, default the version, else Unreleased>]
 //                                                  [--also-trust <pub>] [--out dist/control-plane] [--allow-dirty]
 //       Writes the signed bundle into <out>/<version>/: manifest.json + manifest.sig.json (Ed25519, domain
-//       `remyral-control-plane-release/v1`), compose.yaml, compose.selfhost.yaml, remyral-ctl and install.sh (the
-//       trusted keys compiled in), NOTES.md (from CHANGELOG.md), INSTALL.md, KURULUM.md.
+//       `remyral-control-plane-release/v1`), compose.yaml, compose.selfhost.yaml, compose.try.yaml + try-proxy.yml
+//       (`remyral-ctl try`), remyral-ctl and install.sh (the trusted keys compiled in), NOTES.md (from CHANGELOG.md),
+//       INSTALL.md, KURULUM.md.
 //   node scripts/release/control-plane.mjs feed    --out dist/control-plane --key <pem> [--channel stable]
 //       Verifies every <out>/*/manifest.json and writes the signed feed <out>/feed.json + feed.sig.json (domain
 //       `remyral-control-plane-feed/v1`): what installers, `remyral-ctl upgrade` and the console's update banner read.
@@ -220,6 +221,8 @@ function cmdBundle() {
   const contents = {
     'compose.yaml': readFileSync(join(ROOT, 'infra/coolify/compose.yaml')),
     'compose.selfhost.yaml': readFileSync(join(ROOT, 'infra/selfhost/compose.selfhost.yaml')),
+    'compose.try.yaml': readFileSync(join(ROOT, 'infra/selfhost/compose.try.yaml')),
+    'try-proxy.yml': readFileSync(join(ROOT, 'infra/selfhost/try-proxy.yml')),
     'remyral-ctl': ctl,
     'install.sh': ctl,
     'NOTES.md': Buffer.from(notesDocument(version, notes)),

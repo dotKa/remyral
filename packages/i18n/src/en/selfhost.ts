@@ -221,6 +221,11 @@ export default {
     open: 'Open the wizard',
     empty: 'The setup wizard guides you through this step.',
   },
+  /** Try-it mode (`remyral-ctl try`, REMYRAL_TRY_LOCAL): the band on every screen. */
+  tryLocal: {
+    banner:
+      'Try-it mode: a local trial on this computer only (plain http on 127.0.0.1, data in local Docker volumes). Not for production — install on a server for real use.',
+  },
   update: {
     banner: (p: { version: string }) => `Update available: Remyral ${p.version}`,
     notes: 'Notes',

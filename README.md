@@ -51,11 +51,19 @@ The screenshots show demo data.
 Details: [ARCHITECTURE.md](ARCHITECTURE.md), decisions: [docs/adr/](docs/adr/README.md), threat model:
 [docs/security/threat-model.md](docs/security/threat-model.md).
 
+## Try it
+
+See it work on your own computer before you set up a server: `remyral-ctl try up` starts the control plane from the
+signed release at `http://127.0.0.1:8787` with Docker Desktop (macOS, Windows in WSL 2) or Docker Engine (Linux) — no
+domain, no TLS, no root, nothing reachable from other machines. Create the owner, open the console and pair a worker on
+the same computer. It is a local trial, **not for production**:
+[docs/ops/try-it-local.md](docs/ops/try-it-local.md).
+
 ## Supported platforms
 
 | Role | Platforms |
 | --- | --- |
-| Control plane | Linux x86_64 / aarch64 with Docker (Ubuntu 22.04+, Debian 12+, RHEL / Rocky / Alma 9+); not Windows or macOS |
+| Control plane | Linux x86_64 / aarch64 with Docker (Ubuntu 22.04+, Debian 12+, RHEL / Rocky / Alma 9+); not Windows or macOS (a local trial runs there: [Try it](#try-it)) |
 | Worker | Linux x64 / arm64 (systemd; Raspberry Pi OS 64-bit), macOS (Apple silicon / Intel), Windows 10 / 11 |
 | Agent runtimes | Claude Code, Codex, Pi, OpenCode (pinned versions; see [docs/compat/](docs/compat/)) |
 

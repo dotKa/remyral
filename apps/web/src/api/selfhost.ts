@@ -10,11 +10,22 @@ type Opts = Omit<RequestOptions, 'body'>;
 
 // ---------------------------------------------------------------- setup (first owner)
 
-export function getSetupStatus(opts: Opts = {}): Promise<{ readonly required: boolean }> {
-  return apiRequest('GET', '/setup/status', (b) => ({ required: obj(b).required === true }), {
-    ...opts,
-    noSessionRetry: true,
-  });
+export interface SetupStatus {
+  readonly required: boolean;
+  /** Try-it mode (`remyral-ctl try`): a local trial; the console shows its "not for production" band. */
+  readonly tryLocal: boolean;
+}
+
+export function getSetupStatus(opts: Opts = {}): Promise<SetupStatus> {
+  return apiRequest(
+    'GET',
+    '/setup/status',
+    (b) => ({ required: obj(b).required === true, tryLocal: obj(b).tryLocal === true }),
+    {
+      ...opts,
+      noSessionRetry: true,
+    },
+  );
 }
 
 export function createFirstOwner(

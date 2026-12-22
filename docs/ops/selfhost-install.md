@@ -17,8 +17,10 @@ run on your machines (Linux, macOS, Windows, Raspberry Pi), which connect outbou
 | Software | Docker Engine ≥ 24 with the compose plugin ≥ 2.24, OpenSSL ≥ 3, curl | — |
 | Network | a DNS name for the console; ports 80 + 443 (Let's Encrypt / Cloudflare) or one HTTPS port behind your proxy | outbound HTTPS to your release URL and registry |
 
-**Not supported for the control plane:** Windows and macOS (also not Docker Desktop on them). They are fully supported
-as **worker machines** (Makineler → Makine ekle). The installer refuses other systems.
+**Not supported for the control plane:** Windows and macOS (also not Docker Desktop, on any system). They are fully
+supported as **worker machines** (Makineler → Makine ekle). The installer refuses other systems. To **try** Remyral on a
+laptop first — macOS, Windows in WSL 2 or Linux, Docker Desktop allowed, no domain, no root — use the local trial
+`remyral-ctl try up` ([try-it-local.md](try-it-local.md)); it is not a production install.
 
 ## 2. Install
 

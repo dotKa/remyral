@@ -18,6 +18,7 @@ import { registerTokenLimiter, type TokenLimiterDeps } from './api-tokens/limits
 import { scopeForAction, type TokenScope } from './api-tokens/scopes.js';
 import { auditRequestContext } from './audit/request-context.js';
 import { OPENAPI_SECURITY_SCHEMES, OPENAPI_TAGS, openApiTransform } from './http/openapi.js';
+import { registerTryLocalCookieWriter, registerTryLocalRequestGate } from './http/try-local.js';
 import { webhooksOpenApi } from './webhooks-out/openapi.js';
 import type { DependencyHealth } from './infra/dependency-health.js';
 import {
@@ -109,6 +110,11 @@ export interface AppOptions {
    * origin's routes (`config.ideOrigin`); every other route answers 404 there, before authentication.
    */
   readonly ideOrigin?: () => string | null;
+  /**
+   * Try-it mode (REMYRAL_TRY_LOCAL; config.tryLocal): the loopback host gate and the `remyral-try-*` cookie names of
+   * src/http/try-local.ts. Absent / null: every real install (nothing changes).
+   */
+  readonly tryLocal?: { readonly origin: string } | null;
 }
 
 export const CONTENT_SECURITY_POLICY = {
@@ -235,8 +241,12 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     return payload;
   });
 
+  // Try-it mode: the loopback host gate and the incoming cookie names, before the cookie parser reads them.
+  if (opts.tryLocal) registerTryLocalRequestGate(app);
   // Cookie parsing must run before the auth hook below (hooks run in registration order).
   await app.register(cookie, { hook: 'onRequest' });
+  // Try-it mode: the outgoing cookie names, after the cookie plugin's onSend hook wrote `Set-Cookie`.
+  if (opts.tryLocal) registerTryLocalCookieWriter(app);
   app.decorateRequest('auth', null);
 
   // p19-ide W2: the IDE origin serves only its own routes (the console never runs on it, and it never on the console).

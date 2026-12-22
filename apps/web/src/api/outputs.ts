@@ -2,7 +2,6 @@ import {
   API_PREFIX,
   ApiError,
   apiRequest,
-  CSRF_COOKIE,
   CSRF_HEADER,
   NETWORK_ERROR_MESSAGE,
   nullableStr,
@@ -13,7 +12,7 @@ import {
   str,
   strArray,
   UNEXPECTED_RESPONSE_MESSAGE,
-  readCookie,
+  readCsrfToken,
 } from './client';
 import { parseSiteHealth, type SiteHealthBadge } from './verify';
 import { isAppPackage } from './previews';
@@ -514,7 +513,7 @@ export async function downloadZipOf(
   opts: ZipOpts = {},
 ): Promise<string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/zip' };
-  const token = readCookie(CSRF_COOKIE);
+  const token = readCsrfToken();
   if (token) headers[CSRF_HEADER] = token;
   let res: Response;
   try {

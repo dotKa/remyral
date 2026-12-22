@@ -823,6 +823,8 @@ export interface MasterDeps {
      */
     readonly channelPollIntervalMs?: number;
   };
+  /** Try-it mode (REMYRAL_TRY_LOCAL; config.tryLocal): loopback host gate, local cookie names, console banner. */
+  readonly tryLocal?: { readonly origin: string } | null;
   /** p19-ide W2: the IDE origin (IDE_ORIGIN; null / absent: Tam IDE is not configured). */
   readonly ide?: {
     readonly origin: string | null;
@@ -2934,6 +2936,7 @@ export async function createMasterApp(deps: MasterDeps): Promise<FastifyInstance
     ...(deps.authzProbe === true ? { authzProbe: true } : {}),
     ...(deps.telemetry ? { telemetry: deps.telemetry } : {}),
     ideOrigin,
+    tryLocal: deps.tryLocal ?? null,
     beforeRoutes: (instance) => {
       // p22-ops-hygiene: the dependency-health gate, probing (PING / SELECT 1, backing off) only while one is down.
       const health = new DependencyHealth({
@@ -5234,7 +5237,7 @@ export async function createMasterApp(deps: MasterDeps): Promise<FastifyInstance
       backupRoutes({ service: backupStatus }),
       // p16-selfhost-onboarding: first owner (public, rate-limited), the setup wizard, the update banner.
       // The claim limiter fails closed (no Redis: refused), like the login limits.
-      setupRoutes({ service: setupService, limiter }),
+      setupRoutes({ service: setupService, limiter, tryLocal: (deps.tryLocal ?? null) !== null }),
       onboardingRoutes({ service: onboarding }),
       updateRoutes({ service: updateFeed }),
       // p17-domain-wizard: Kurulum sihirbazı → Alan adı ve erişim (owners; changes step-up by policy).

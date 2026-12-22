@@ -5,6 +5,7 @@ import {
   NETWORK_ERROR_MESSAGE,
   parseRetryAfter,
   readCookie,
+  readCsrfToken,
   UNEXPECTED_RESPONSE_MESSAGE,
 } from '../src/api/client';
 import { fakeFetch } from './helpers';
@@ -18,6 +19,15 @@ describe('readCookie', () => {
     expect(readCookie('__Host-ras-csrf', jar)).toBe('abc+def');
     expect(readCookie('missing', jar)).toBeNull();
     expect(readCookie('__Host-ras-csrf', '')).toBeNull();
+  });
+});
+
+describe('readCsrfToken (try-it mode)', () => {
+  it('prefers the __Host- cookie; reads the remyral-try- twin only on a plain-http page', () => {
+    expect(readCsrfToken('__Host-ras-csrf=a; remyral-try-ras-csrf=b', 'http:')).toBe('a');
+    expect(readCsrfToken('remyral-try-ras-csrf=b', 'http:')).toBe('b');
+    expect(readCsrfToken('remyral-try-ras-csrf=b', 'https:')).toBeNull();
+    expect(readCsrfToken('other=1', 'http:')).toBeNull();
   });
 });
 
