@@ -6,6 +6,8 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
 ### Added
 
 - Try-it mode: `remyral-ctl try up` runs the control plane on one computer at `http://127.0.0.1:8787` from the same
