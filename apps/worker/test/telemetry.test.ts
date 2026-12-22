@@ -32,7 +32,7 @@ const CAPS = {
   tools: [{ name: 'git', version: '2.50.1' }],
 };
 
-async function enrolledDaemon() {
+async function enrolledDaemon(capabilities: () => Promise<typeof CAPS> = () => Promise.resolve(CAPS)) {
   const dir = await tempDir();
   const { store } = await WorkerStore.open(nodeOps(), dir);
   const key = DeviceKey.generate();
@@ -51,7 +51,7 @@ async function enrolledDaemon() {
     children: new ChildRegistry(),
     signals: new ManualSignals(),
     heartbeatIntervalMs: 30,
-    capabilities: () => Promise.resolve(CAPS),
+    capabilities,
     load: () => Promise.resolve({ cpuPercent: 5, memoryFreeBytes: 10, diskFreeBytes: 20 }),
   });
   await d.start();
@@ -59,6 +59,35 @@ async function enrolledDaemon() {
 }
 
 describe('daemon telemetry (p2-heartbeat-caps)', () => {
+  it('an older CAPABILITIES snapshot that resolves after a newer one was sent is not sent', async () => {
+    const pending: ((caps: typeof CAPS) => void)[] = [];
+    const { d, transport } = await enrolledDaemon(
+      () =>
+        new Promise((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    transport.emit({ kind: 'connected', enrolled: true });
+    transport.emit({
+      kind: 'message',
+      message: master('SESSION_ESTABLISHED', {
+        negotiatedVersion: '1.0',
+        sessionExpiresAt: '2026-10-13T00:15:00.000Z',
+        resumeFromSeq: 0,
+      }),
+    });
+    await expect.poll(() => pending.length).toBe(1); // the session start's snapshot, still being taken
+    d.refreshCapabilities(); // something changed meanwhile (e.g. an applied configuration)
+    expect(pending).toHaveLength(2);
+    const sentCaps = () => transport.sent.filter((m) => m.type === 'CAPABILITIES').map((m) => m.payload);
+    pending[1]?.({ ...CAPS, maxParallelJobs: 2 });
+    await expect.poll(() => sentCaps()).toHaveLength(1);
+    pending[0]?.({ ...CAPS, maxParallelJobs: 1 }); // the old picture comes in last
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sentCaps()).toEqual([{ ...CAPS, maxParallelJobs: 2 }]);
+    await d.stop('test');
+  });
+
   it('sends CAPABILITIES and periodic HEARTBEATs during a session, and stops when disconnected', async () => {
     const { d, transport } = await enrolledDaemon();
     transport.emit({ kind: 'connected', enrolled: true });

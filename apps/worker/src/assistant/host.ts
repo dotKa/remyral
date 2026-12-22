@@ -197,6 +197,9 @@ function newTurn(turnId: string): RunningTurn {
   };
 }
 
+/** How long `stop()` waits for aborted turns that are still starting before it closes the sessions. */
+const STOP_WAIT_MS = 5_000;
+
 type Send = (payload: AssistantUpdatePayload) => Promise<void>;
 /** An update before the host numbers it (distributive over the union). */
 type Update = AssistantUpdatePayload extends infer U
@@ -872,6 +875,21 @@ export class AssistantHost {
     this.#sweeper = null;
     for (const { turn } of this.#turns.values()) turn.abort.abort();
     this.#finished.clear();
+    // A turn still starting (scratch directory, engine session) registers its session only after its awaits: without
+    // this wait that session was created after the close below and outlived the host (engine and scratch directory
+    // left behind). The aborted turns end quickly; the wait is bounded all the same.
+    const running = [...this.#busy.values()].map((b) => b.done);
+    if (running.length > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.all(running),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, STOP_WAIT_MS);
+          timer.unref();
+        }),
+      ]);
+      clearTimeout(timer);
+    }
     await Promise.all([...this.#sessions.values()].map((l) => this.#close(l)));
   }
 }

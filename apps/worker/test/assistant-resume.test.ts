@@ -1,6 +1,7 @@
 // p17-chat-reconnect (docs/design/p17-chat-reconnect.md): an assistant turn keeps running across a transport reconnect
 // of the same worker process; its updates are kept and re-sent after ASSISTANT_RESUME, exactly once by seq.
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import { FakeAssistantEngine } from '@remyral/agent-adapters';
 import { createLogger, Redactor } from '@remyral/observability';
 import {
@@ -206,9 +207,23 @@ describe('assistant turns across a reconnect (p17-chat-reconnect)', () => {
     const sessionKey = randomUUID();
     const slow = turn('[[slow 5000]] busy', sessionKey);
     await host.onTurn(WORKER, slow);
+    // "Runs normally": its session is up and the turn accepted, not still starting.
+    await until(() => of(received, slow.turnId).some((u) => u.kind === 'accepted'));
     const second = turn('in parallel', sessionKey);
     await host.onTurn(WORKER, second);
     expect(of(received, second.turnId)[0]).toMatchObject({ kind: 'refused', reason: 'busy' });
+  });
+
+  it('stopping the host while a turn is still starting leaves no session or scratch directory behind', async () => {
+    const scratchRoot = await tempDir('assistant-resume-');
+    const { host, engine, received } = await setup({ scratchRoot });
+    const t = turn('[[slow 5000]] stopped while starting');
+    await host.onTurn(WORKER, t);
+    await host.stop();
+    // The aborted turn still reports its end; by then nothing of it may be left running or on disk.
+    await until(ended(received, t.turnId));
+    expect(engine.sessions.every((s) => !s.alive)).toBe(true);
+    expect(await readdir(scratchRoot)).toEqual([]);
   });
 
   it('a deliberate stop reports running turns lost before the connection closes', async () => {

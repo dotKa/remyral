@@ -220,11 +220,16 @@ describe('collection under execution.outputLimits', () => {
     expect(codes['pack.zip']).toBe('inline_budget');
   });
 
-  it('500 small files are returned under the default limit', async () => {
+  // 520 files written and 500 read back: on a busy hosted Windows runner (every new file scanned) that alone has taken
+  // more than the default 5 s.
+  it('500 small files are returned under the default limit', { timeout: 30_000 }, async () => {
     const { out } = await dirs();
     await mkdir(join(out, 'data'));
-    for (let i = 0; i < 520; i++)
-      await writeFile(join(out, 'data', `r${String(i).padStart(4, '0')}.json`), '{}');
+    await Promise.all(
+      Array.from({ length: 520 }, (_x, i) =>
+        writeFile(join(out, 'data', `r${String(i).padStart(4, '0')}.json`), '{}'),
+      ),
+    );
     const c = await collectArtifacts(out, new Redactor(), BLOB, {
       limits: { maxFiles: 500, zipOverflow: false },
     });
