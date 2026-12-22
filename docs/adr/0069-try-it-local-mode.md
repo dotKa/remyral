@@ -1,8 +1,8 @@
 # ADR-0069: Try-it mode — the control plane on one computer over loopback http
 
-- **Status:** Proposed (owner sign-off on the pull request)
+- **Status:** Accepted
 - **Date:** 2026-12-22
-- **Deciders:** agent, from the owner's issue #53 ("a local try-it mode … clearly marked as not for production, and the
+- **Deciders:** owner (accepted on PR #58), agent, from the owner's issue #53 ("a local try-it mode … clearly marked as not for production, and the
   production install keeps refusing Docker Desktop")
 - **Related:** issue #53 (part 1), ADR-0063 (self-hosted distribution and update trust), ADR-0009 (sessions and CSRF);
   design [try-it-local.md](../design/try-it-local.md), operator guide [try-it-local.md](../ops/try-it-local.md)
