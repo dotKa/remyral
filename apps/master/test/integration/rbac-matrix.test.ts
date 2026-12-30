@@ -55,6 +55,7 @@ const EXPECTED: Record<Action, { readonly min: Role; readonly perProject: boolea
   'memory.suggestions.read': { min: 'viewer', perProject: true },
   'memory.suggestions.decide': { min: 'operator', perProject: true },
   'memory.suggestions.admin': { min: 'admin', perProject: true },
+  'memory.suggestions.propose': { min: 'operator', perProject: true },
   'memory.personal': { min: 'viewer', perProject: false },
   'audit.read': { min: 'admin', perProject: false },
   'audit.verify': { min: 'admin', perProject: false },
@@ -379,6 +380,8 @@ const QUERY_BOUND: Record<string, string> = {
   '/memory-records/decisions': `?project=${PROJECT}`,
   '/memory-records/conflicts': `?project=${PROJECT}`,
   '/memory-records/untyped': `?project=${PROJECT}`,
+  // p23-shared-agent-memory.
+  '/memory/agent/context': `?project=${PROJECT}&agent=codex`,
   // p6-outputs.
   '/outputs': `?project=${PROJECT}`,
   '/outputs/thread': `?project=${PROJECT}&key=site:pages:matrix:preview`,

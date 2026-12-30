@@ -726,6 +726,7 @@ import {
   searchRoutes,
 } from './search/index.js';
 import { MemorySuggestionService, memorySuggestionRoutes } from './memory-suggestions/index.js';
+import { memoryAgentRoutes } from './memory-agent/index.js';
 import { MemoryRecordService, memoryRecordRoutes } from './memory-records/index.js';
 import { MemoryImportService, memoryImportRoutes } from './memory-import/index.js';
 import { IdeAccess } from './ide/access.js';
@@ -4995,6 +4996,8 @@ export async function createMasterApp(deps: MasterDeps): Promise<FastifyInstance
       blobUploadRoutes({ uploads: blobUploads, limiter }),
       // p10-semantic-memory: the Memory suggestions inbox, opt-in, backfill, "Summarise with an agent" prompt.
       memorySuggestionRoutes(memorySuggestions, deps.pool, clock),
+      // p23-shared-agent-memory (ADR-0070): `remyral-worker memory-mcp` — context, project lookup, external proposals.
+      memoryAgentRoutes({ context, suggestions: memorySuggestions, db: deps.pool, audit }),
       // p17-embeddings: similar jobs, solved failures, "a similar record exists", the context setting.
       relatedRoutes({ db: deps.pool, related: () => relatedWork }),
       // p11-memory-layers: typed records, decision history, conflicts, personal rules, what a job received.

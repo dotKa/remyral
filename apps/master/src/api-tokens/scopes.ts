@@ -9,8 +9,36 @@ import { roleAtLeast } from '../authz/model.js';
  * {@link TOKEN_SCOPE_OF} is total over the action catalog (`Record<Action, …>`): adding an action without deciding its
  * scope fails `pnpm typecheck`. `null` = session only: never reachable with a token.
  */
-export const TOKEN_SCOPES = ['read', 'jobs:write', 'approvals', 'deploy', 'admin'] as const;
+export const TOKEN_SCOPES = [
+  'read',
+  'jobs:write',
+  'approvals',
+  'deploy',
+  'admin',
+  // p23-shared-agent-memory (ADR-0070): agents outside Remyral propose memory (suggestions only, never records).
+  'memory:propose',
+  // p23-shared-agent-memory (ADR-0070): a modifier, not an action scope — the token owner's OWN personal rules
+  // (`user:<owner id>`) join the context bundles the token reads. Personal tokens only; never anyone else's.
+  'memory:personal',
+] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
+/** Scopes that widen what a route returns rather than open a route (no action maps to them). */
+export const MODIFIER_SCOPES: readonly TokenScope[] = ['memory:personal'];
+
+/** Scopes a service account's token may never carry (a service account has no personal rules). */
+export const PERSONAL_ONLY_SCOPES: readonly TokenScope[] = ['memory:personal'];
+
+/**
+ * p23-shared-agent-memory: whether a request may see the caller's own personal rules. A console session may (they are
+ * the caller's); a token only with `memory:personal`, and only a personal token.
+ */
+export function mayReadOwnPersonal(
+  token: { readonly kind: 'personal' | 'service'; readonly scopes: readonly string[] } | undefined,
+): boolean {
+  if (token === undefined) return true;
+  return token.kind === 'personal' && token.scopes.includes('memory:personal');
+}
 
 export function isTokenScope(v: unknown): v is TokenScope {
   return typeof v === 'string' && (TOKEN_SCOPES as readonly string[]).includes(v);
@@ -23,11 +51,16 @@ export const SCOPE_MIN_ROLE: Readonly<Record<TokenScope, Role>> = {
   approvals: 'operator',
   deploy: 'operator',
   admin: 'admin',
+  // Proposing needs operator in the project (like the chat's suggest_memory); the route checks the project role.
+  'memory:propose': 'operator',
+  'memory:personal': 'viewer',
 };
 
-/** The scopes a principal with `role` may give a token. */
-export function reachableScopes(role: Role): TokenScope[] {
-  return TOKEN_SCOPES.filter((s) => roleAtLeast(role, SCOPE_MIN_ROLE[s]));
+/** The scopes a principal with `role` may give a token of `kind` (default: a personal token). */
+export function reachableScopes(role: Role, kind: 'personal' | 'service' = 'personal'): TokenScope[] {
+  return TOKEN_SCOPES.filter(
+    (s) => roleAtLeast(role, SCOPE_MIN_ROLE[s]) && (kind === 'personal' || !PERSONAL_ONLY_SCOPES.includes(s)),
+  );
 }
 
 const R = 'read' as const;
@@ -81,6 +114,8 @@ export const TOKEN_SCOPE_OF: Readonly<Record<Action, TokenScope | null>> = {
   'memory.suggestions.read': R,
   'memory.suggestions.decide': W,
   'memory.suggestions.admin': ADM,
+  // p23-shared-agent-memory: an agent outside Remyral proposes memory (lands in the suggestions inbox).
+  'memory.suggestions.propose': 'memory:propose',
   'memory.personal': null,
   // Audit and backups: admin data, never under the plain read scope.
   'audit.read': ADM,

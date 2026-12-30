@@ -334,7 +334,7 @@ export function apiTokenRoutes(service: ApiTokenService, clock: () => Date = () 
       async (request) => {
         const [items, rules] = await Promise.all([
           service.listServiceAccounts(),
-          service.creationRules(authzOf(request).subject.role),
+          service.creationRules(authzOf(request).subject.role, 'service'),
         ]);
         return {
           items: items.map(accountJson),

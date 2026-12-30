@@ -740,6 +740,9 @@ export default {
     addedAs: (p) => `Added to the project’s memory as a ${p.type} (document ${p.doc}).`,
     chat: 'Chat',
     agentSuggestion: (p) => `Suggested by the ${p.runtime}agent`,
+    externalSuggestion: (p) =>
+      `Proposed by ${p.agent} running outside Remyral${p.by === '' ? '' : ` (through ${p.by}’s API token)`}`,
+    externalAgentOther: 'an agent',
     job: (p) => `job ${p.id}`,
     editForm: (p) => `Edit and accept ${p.title}`,
     titleField: 'Title',

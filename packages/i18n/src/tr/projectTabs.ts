@@ -775,6 +775,10 @@ export default {
       `Projenin hafızasına ${p.type} olarak eklendi (belge ${p.doc}).`,
     chat: 'Sohbet',
     agentSuggestion: (p: { runtime: string }) => `${p.runtime}ajanının önerisi`,
+    /** p23-shared-agent-memory: proposed by an agent running outside Remyral, through someone's API token. */
+    externalSuggestion: (p: { agent: string; by: string }) =>
+      `Remyral dışında çalışan ${p.agent} önerdi${p.by === '' ? '' : ` (${p.by} kullanıcısının API anahtarıyla)`}`,
+    externalAgentOther: 'bir ajan',
     job: (p: { id: string }) => `iş ${p.id}`,
     editForm: (p: { title: string }) => `${p.title} düzenleyip kabul et`,
     titleField: 'Başlık',

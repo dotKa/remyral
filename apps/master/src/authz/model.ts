@@ -212,6 +212,13 @@ export const ACTIONS = {
     minRole: 'admin',
     description: 'Opt a project in or out of memory suggestions; backfill from earlier jobs',
   },
+  // p23-shared-agent-memory (ADR-0070): an agent running outside Remyral (the caller's own Claude Code, Codex, Gemini CLI)
+  // proposes a lesson / fact / rule / decision; it becomes a pending suggestion, never a record.
+  'memory.suggestions.propose': {
+    scope: 'project',
+    minRole: 'operator',
+    description: 'Propose memory from an agent running outside Remyral (becomes a memory suggestion)',
+  },
   // p11-memory-layers: one's own personal rules (the service allows only the caller's own `user:<id>` scope).
   'memory.personal': {
     scope: 'global',

@@ -457,6 +457,10 @@ describeIntegration('route authentication coverage (integration)', () => {
         'POST /memory-imports/preview',
         'POST /memory-imports',
         'POST /memory-imports/:id/undo',
+        // p23-shared-agent-memory.
+        'GET /memory/agent/projects',
+        'GET /memory/agent/context',
+        'POST /memory/agent/proposals',
         // p10-semantic-defaults-chat.
         'GET /context/defaults',
         'PUT /context/defaults',
