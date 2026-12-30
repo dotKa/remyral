@@ -6,9 +6,11 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
 ### Added
 
-- Shared agent memory (ADR-0070, proposed): `remyral-worker memory-mcp` is a stdio MCP server, shipped in the signed
+- Shared agent memory (ADR-0070): `remyral-worker memory-mcp` is a stdio MCP server, shipped in the signed
   worker bundle, that lets the agents you run on your own computer — Claude Code, Codex CLI, Gemini CLI — use
   Remyral's memory. `memory_context` gives them the same typed bundle a Remyral job gets (platform policy, global
   rules, your personal rules, project rules, decisions, facts, lessons; runtime lessons for Claude Code / Codex),
@@ -22,7 +24,7 @@ Release tooling reads the notes of a release from its section here (falling back
   personal rules only); new routes `GET /memory/agent/context`, `GET /memory/agent/projects`,
   `POST /memory/agent/proposals` (5 items per request, 20 per token per hour, 100 per person per day; audited).
   Setup for each agent: docs/guide/en/shared-agent-memory.md. Migration 0226 (additive; before rolling the master back
-  remove `external` suggestions, see the migration). Needs this control-plane release and the next worker release.
+  remove `external` suggestions, see the migration). Needs control plane 0.12.0 and worker 1.2.32.
 
 ### Changed
 
