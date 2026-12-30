@@ -1,8 +1,8 @@
 # ADR-0070: Remyral as shared agent memory — a stdio MCP server in the worker binary for local agents, over the person's API token
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-30
-- **Deciders:** — (owner sign-off pending)
+- **Deciders:** owner (accepted on PR #63, including the conservative choices listed there), agent
 - **Amends:** ADR-0043 (agents running *outside* Remyral become a new suggestion source, `external`; decision 6 "one
   rendering" now also covers what such an agent reads; decision 4 personal rules reach an API token only with an
   explicit scope), ADR-0058 (two new token scopes: `memory:propose`, `memory:personal`).

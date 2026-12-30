@@ -3,7 +3,7 @@
 - **Task:** `p23-shared-agent-memory`. **Date:** 2026-12-30.
 - **Owner request (2026-12-30, translated):** "I want to use Remyral as the shared agent memory: my local Claude Code,
   Codex and Gemini CLI should share one memory with Remyral — one memory for my whole AI operation."
-- **Decision record:** [ADR-0070](../adr/0070-shared-agent-memory-mcp.md) (Proposed). Amends
+- **Decision record:** [ADR-0070](../adr/0070-shared-agent-memory-mcp.md) (Accepted). Amends
   [ADR-0043](../adr/0043-typed-memory-layers.md) and [ADR-0058](../adr/0058-api-tokens-and-service-accounts.md).
 - **Builds on:** [p11-memory-layers](p11-memory-layers.md) (records, bundle precedence, one rendering, security review
   §8), [p17-auto-learning](p17-auto-learning.md) (policy, instruction heuristic, merging), [p16-api-tokens](p16-api-tokens.md)
