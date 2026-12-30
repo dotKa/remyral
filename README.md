@@ -60,7 +60,7 @@ the same computer. It is a local trial, **not for production**:
 [docs/ops/try-it-local.md](docs/ops/try-it-local.md) (it also shows how to check the release key first).
 
 ```sh
-curl -fsSLO https://releases.remyral.com/control-plane/0.11.0/remyral-ctl
+curl -fsSLO https://releases.remyral.com/control-plane/0.12.0/remyral-ctl
 bash remyral-ctl try up
 ```
 
@@ -108,10 +108,10 @@ whole pairing / reconnect / revoke cycle automatically.
 
 ## Self-hosting
 
-The control plane installs on one Linux server with Docker (current release **0.11.0**, before 1.0; release key `9439dfaca133e249`):
+The control plane installs on one Linux server with Docker (current release **0.12.0**, before 1.0; release key `9439dfaca133e249`):
 
 ```sh
-curl -fsSLO https://releases.remyral.com/control-plane/0.11.0/install.sh
+curl -fsSLO https://releases.remyral.com/control-plane/0.12.0/install.sh
 sudo bash install.sh --domain remyral.example.com --tls letsencrypt --email ops@example.com
 ```
 
