@@ -23,7 +23,7 @@ export type SuggestionState = 'pending' | 'accepted' | 'dismissed' | 'merged';
 export type AutoLearnMode = 'off' | 'safe' | 'all';
 export const AUTO_LEARN_MODES: readonly AutoLearnMode[] = ['off', 'safe', 'all'];
 /** p11-memory-layers: `agent` — a lesson an agent proposed through its runtime. */
-export type SuggestionSource = 'job' | 'agent_summary' | 'chat' | 'agent';
+export type SuggestionSource = 'job' | 'agent_summary' | 'chat' | 'agent' | 'external';
 
 export interface SuggestionSettings {
   readonly project: string;
@@ -120,6 +120,12 @@ export interface MemorySuggestion {
   readonly recordExpiresAt: string | null;
   readonly mergedInto: string | null;
   readonly mergedSources: readonly MergedSource[];
+  /** p23-shared-agent-memory: proposed by an agent outside Remyral (null for every other source / older masters). */
+  readonly external: {
+    readonly agent: string;
+    readonly tokenId: string | null;
+    readonly by: string | null;
+  } | null;
 }
 
 /** p11-memory-layers: how an accepted suggestion becomes a record. */
@@ -135,7 +141,7 @@ export interface AcceptEdit {
 const MODES: readonly SuggestionMode[] = ['off', 'rules', 'assisted'];
 const STATES: readonly SuggestionState[] = ['pending', 'accepted', 'dismissed', 'merged'];
 const OUTCOMES = ['accepted', 'expiring', 'human', 'merged'] as const;
-const SOURCES: readonly SuggestionSource[] = ['job', 'agent_summary', 'chat', 'agent'];
+const SOURCES: readonly SuggestionSource[] = ['job', 'agent_summary', 'chat', 'agent', 'external'];
 const REPLACE_REASONS = ['similar', 'negation', 'different_choice', 'different_value'] as const;
 
 function oneOf<T extends string>(o: Record<string, unknown>, key: string, allowed: readonly T[]): T {
@@ -245,7 +251,14 @@ export function parseSuggestion(v: unknown): MemorySuggestion {
     recordExpiresAt: typeof o.recordExpiresAt === 'string' ? o.recordExpiresAt : null,
     mergedInto: typeof o.mergedInto === 'string' ? o.mergedInto : null,
     mergedSources: parseMergedSources(o.mergedSources),
+    external: parseExternal(o.external),
   };
+}
+
+function parseExternal(v: unknown): MemorySuggestion['external'] {
+  if (v === null || v === undefined || typeof v !== 'object') return null;
+  const r = obj(v);
+  return { agent: str(r, 'agent'), tokenId: nullableStr(r, 'tokenId'), by: nullableStr(r, 'by') };
 }
 
 function parseReplaces(v: unknown): MemorySuggestion['replaces'] {

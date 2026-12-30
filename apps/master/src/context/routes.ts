@@ -16,6 +16,7 @@ import type { Queryable } from '../db/pool.js';
 import { HttpError } from '../http/errors.js';
 import { offsetQuery, pageArray, pageFields } from '../http/pagination.js';
 import { authzOf } from '../http/route-authz.js';
+import { mayReadOwnPersonal } from '../api-tokens/scopes.js';
 import { ContextError } from './errors.js';
 import type { ContextPolicyService } from './policy.js';
 import {
@@ -554,6 +555,9 @@ export function contextRoutes(
             project: q.project,
             runtime: q.runtime,
             ...(q.job === undefined ? {} : { jobId: q.job }),
+            // p23-shared-agent-memory (ADR-0070): an API token sees the owner's personal rules only with
+            // `memory:personal` (a console session always: they are the caller's own).
+            includePersonal: mayReadOwnPersonal(request.auth?.token),
           });
           return bundleJson(view);
         }),

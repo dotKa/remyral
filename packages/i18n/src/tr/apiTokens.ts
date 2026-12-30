@@ -27,6 +27,8 @@ export default {
     approvals: 'Onaylar',
     deploy: 'Deploy',
     admin: 'Yönetim',
+    'memory:propose': 'Hafıza önerileri',
+    'memory:personal': 'Kişisel kurallarım',
   },
   scopeHints: {
     read: 'İşleri, workflow’ları, deploy durumunu, kullanımı ve çıktıları okur.',
@@ -35,6 +37,10 @@ export default {
     approvals: 'Onay isteklerine, workflow ve deploy onaylarına karar verir.',
     deploy: 'Deploy, Pages ve DNS işlemleri ister; önizleme açar.',
     admin: 'Makineler, entegrasyonlar, denetim kaydı, bütçe ve proje ayarları (yöneticiler).',
+    'memory:propose':
+      'Bilgisayarındaki ajanlar (Claude Code, Codex, Gemini CLI) ders ve bilgi önerir; hafıza önerisi olarak gelir.',
+    'memory:personal':
+      'Kendi kişisel kuralların bu ajanların okuduğu hafızaya eklenir. Başkasınınki asla. Yalnızca kişisel token.',
   },
   states: { active: 'Etkin', expired: 'Süresi doldu', revoked: 'İptal edildi' },
   roles: { admin: 'Yönetici', operator: 'Operatör', viewer: 'İzleyici' },

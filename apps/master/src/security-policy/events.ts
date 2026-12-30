@@ -334,6 +334,8 @@ export const NO_STEP_UP_ACTIONS: ReadonlySet<string> = new Set([
   'context.search',
   'memory.suggestions.read',
   'memory.suggestions.decide',
+  // p23-shared-agent-memory: a proposal only lands in the inbox (a person or the auto-learning policy decides).
+  'memory.suggestions.propose',
   'memory.personal',
   'backups.read',
   // p16-observability: read-only status, traces and log search.

@@ -1,3 +1,4 @@
+import { externalProvenance } from './external.js';
 import {
   contradiction,
   type ContradictionReason,
@@ -56,6 +57,11 @@ export interface MergedSource {
   readonly threadId: string | null;
   readonly chatMessageId: string | null;
   readonly title: string;
+  /**
+   * p23-shared-agent-memory: the person whose external agent proposed it. All of one person's external proposals are
+   * ONE source (their agents repeating themselves must not look like independent confirmations).
+   */
+  readonly externalBy?: string | null;
 }
 
 export interface TypeCounts {
@@ -102,6 +108,9 @@ interface PendingRow {
   embedding_model: string | null;
   replaces_doc_id: string | null;
   evidence: MergedSource[];
+  /** p23-shared-agent-memory: an external agent's proposal (agent and token). */
+  external_agent: string | null;
+  api_token_id: string | null;
 }
 
 interface Known {
@@ -133,7 +142,13 @@ const TYPES: readonly RecordType[] = ['rule', 'fact', 'decision', 'lesson'];
 const DAY_MS = 86_400_000;
 const MAX_PENDING = 2_000;
 
-function sourceKey(r: Pick<PendingRow, 'id' | 'job_id' | 'thread_id' | 'chat_message_id'>): string {
+/** The independent source of a suggestion (distinct sources raise the auto-learning confidence). Exported for tests. */
+export function sourceKey(
+  r: Pick<PendingRow, 'id' | 'job_id' | 'thread_id' | 'chat_message_id'> & {
+    readonly externalBy?: string | null;
+  },
+): string {
+  if (r.externalBy != null) return `external:${r.externalBy}`;
   if (r.job_id !== null) return `job:${r.job_id}`;
   if (r.thread_id !== null) return `thread:${r.thread_id}`;
   if (r.chat_message_id !== null) return `chat:${r.chat_message_id}`;
@@ -147,7 +162,12 @@ function asSource(r: PendingRow): MergedSource {
     threadId: r.thread_id,
     chatMessageId: r.chat_message_id,
     title: r.title.slice(0, 120),
+    ...(r.source === 'external' ? { externalBy: r.created_by } : {}),
   };
+}
+
+function externalBy(r: PendingRow): string | null {
+  return r.source === 'external' ? r.created_by : null;
 }
 
 function secretIn(r: Pick<PendingRow, 'title' | 'content'>): boolean {
@@ -214,7 +234,8 @@ export class AutoLearner {
       `SELECT s.id::text AS id, s.project, s.source, s.rule, s.title, s.content, s.record_type, s.runtime,
               s.job_id::text AS job_id, s.thread_id::text AS thread_id, s.chat_message_id::text AS chat_message_id,
               s.created_by::text AS created_by, s.created_at, s.embedding, s.embedding_model,
-              s.replaces_doc_id::text AS replaces_doc_id, s.evidence
+              s.replaces_doc_id::text AS replaces_doc_id, s.evidence,
+              s.external_agent, s.api_token_id::text AS api_token_id
          FROM memory_suggestions s
         WHERE s.project = $1 AND s.state = 'pending' AND ${this.d.visible}
         ORDER BY s.created_at, s.id LIMIT ${String(MAX_PENDING)}`,
@@ -290,7 +311,7 @@ export class AutoLearner {
       title: r.title,
       content: r.content,
       createdAt: r.created_at,
-      sourceKey: sourceKey(r),
+      sourceKey: sourceKey({ ...r, externalBy: externalBy(r) }),
       vector: vectors.get(r.id) ?? null,
     }));
     const byId = new Map(pending.map((r) => [r.id, r]));
@@ -307,13 +328,14 @@ export class AutoLearner {
       const evidence: MergedSource[] = [...keeper.evidence];
       for (const m of mergedRows) evidence.push(asSource(m), ...m.evidence);
       const sources = new Set([
-        sourceKey(keeper),
+        sourceKey({ ...keeper, externalBy: externalBy(keeper) }),
         ...evidence.map((e) =>
           sourceKey({
             id: e.suggestionId,
             job_id: e.jobId,
             thread_id: e.threadId,
             chat_message_id: e.chatMessageId,
+            externalBy: e.externalBy ?? null,
           }),
         ),
       ]).size;
@@ -600,7 +622,11 @@ export class AutoLearner {
             r.source === 'chat' ? 'human' : r.source === 'agent' && type === 'lesson' ? 'runtime' : 'agent',
           authorRef: r.job_id ?? r.created_by ?? null,
           suggestionId: r.id,
-          importSource: `memory suggestion ${r.id} (auto-learning policy v${String(AUTO_LEARN_POLICY_VERSION)})`,
+          importSource: `memory suggestion ${r.id} (${
+            r.source === 'external' && r.external_agent !== null
+              ? `${externalProvenance(r.external_agent, r.api_token_id)}; `
+              : ''
+          }auto-learning policy v${String(AUTO_LEARN_POLICY_VERSION)})`,
           changeNote: 'Auto-accepted memory suggestion (auto-learning)',
           autoLearned,
         },

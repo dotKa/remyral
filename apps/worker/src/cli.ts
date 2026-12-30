@@ -30,6 +30,7 @@ import type { Logger } from '@remyral/observability';
 import { formatDoctorReport, runWorkerDoctor, type WorkerDoctorDeps } from './doctor/doctor.js';
 import { nodeDoctorDeps } from './doctor/host.js';
 import { buildZip } from './doctor/zip.js';
+import { memoryMcpCommand, type MemoryMcpHost } from './memory-mcp/command.js';
 
 export const USAGE = `Usage:
   remyral-worker probe [--json] [--self-test] [--runtime <kind>]
@@ -40,6 +41,7 @@ export const USAGE = `Usage:
   remyral-worker secret set|list|rm …   (provider API keys on this worker; see \`secret --help\`)
   remyral-worker service status [--config <path>] [--json]
   remyral-worker doctor [--config <path>] [--json] [--out <file.json|file.zip>]
+  remyral-worker memory-mcp …   (your Remyral memory as an MCP server for local agents; see \`memory-mcp --help\`)
 
   probe                 Inventory this node: host facts, tools, runtimes, sandbox profiles.
     --json              Print the ProbeReport as JSON (schemaVersion 1) instead of a table.
@@ -111,6 +113,9 @@ export interface DaemonHost {
   logSink?: (line: string) => void;
   /** p16-doctor: test seam for `doctor` (fixtures instead of the real host). */
   doctor?: WorkerDoctorDeps;
+  /** p23-shared-agent-memory: test seams for `memory-mcp`. */
+  stdin?: NodeJS.ReadableStream;
+  memoryMcp?: Partial<Omit<MemoryMcpHost, 'env' | 'stdin'>>;
 }
 
 const COMMAND_OPTIONS: Record<string, readonly string[]> = {
@@ -180,6 +185,15 @@ export async function main(
   io: Io,
   host: DaemonHost = {},
 ): Promise<number> {
+  // p23-shared-agent-memory (ADR-0070): the Remyral memory as a stdio MCP server for agents on this computer. Own
+  // parser; uses the person's API token only — never this worker's config, data directory or machine identity.
+  if (argv[0] === 'memory-mcp') {
+    return memoryMcpCommand(argv.slice(1), io, {
+      env: (name) => sys.getEnv(name),
+      stdin: host.stdin ?? process.stdin,
+      ...(host.memoryMcp ?? {}),
+    });
+  }
   // p3-secrets-worker: own sub-parser (positional secret names, --stdin).
   if (argv[0] === 'secret') {
     return secretCommand(argv.slice(1), io, {

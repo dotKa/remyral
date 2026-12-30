@@ -79,7 +79,7 @@ const SuggestionBody = z.object({
   id: z.string(),
   project: z.string(),
   state: State,
-  source: z.enum(['job', 'agent_summary', 'chat', 'agent']),
+  source: z.enum(['job', 'agent_summary', 'chat', 'agent', 'external']),
   jobId: z.string().nullable(),
   threadId: z.string().nullable(),
   rule: z.string(),
@@ -146,6 +146,13 @@ const SuggestionBody = z.object({
       title: z.string(),
     }),
   ),
+  /**
+   * p23-shared-agent-memory: proposed by an agent running outside Remyral — the agent, the API token it came through
+   * (null: a console session or a deleted token) and the person whose token it was. Null for every other source.
+   */
+  external: z
+    .object({ agent: z.string(), tokenId: z.string().nullable(), by: z.string().nullable() })
+    .nullable(),
 });
 const PassBody = z.object({
   jobs: z.number().int(),
@@ -180,7 +187,14 @@ function suggestionJson(s: SuggestionView): z.infer<typeof SuggestionBody> {
     auto: s.auto === null ? null : { ...s.auto, reasons: [...s.auto.reasons], at: s.auto.at.toISOString() },
     undoneAt: s.undoneAt?.toISOString() ?? null,
     recordExpiresAt: s.recordExpiresAt?.toISOString() ?? null,
-    mergedSources: [...s.mergedSources],
+    mergedSources: s.mergedSources.map((m) => ({
+      suggestionId: m.suggestionId,
+      jobId: m.jobId,
+      threadId: m.threadId,
+      chatMessageId: m.chatMessageId,
+      title: m.title,
+    })),
+    external: s.external === null ? null : { ...s.external },
   };
 }
 

@@ -135,9 +135,18 @@ describe('scopes', () => {
   });
 
   it('a role reaches only the scopes it can use', () => {
-    expect(reachableScopes('viewer')).toEqual(['read']);
-    expect(reachableScopes('operator')).toEqual(['read', 'jobs:write', 'approvals', 'deploy']);
+    // p23-shared-agent-memory: memory:propose (operator+) and memory:personal (anyone, personal tokens only).
+    expect(reachableScopes('viewer')).toEqual(['read', 'memory:personal']);
+    expect(reachableScopes('operator')).toEqual([
+      'read',
+      'jobs:write',
+      'approvals',
+      'deploy',
+      'memory:propose',
+      'memory:personal',
+    ]);
     expect(reachableScopes('admin')).toEqual([...TOKEN_SCOPES]);
+    expect(reachableScopes('admin', 'service')).toEqual(TOKEN_SCOPES.filter((s) => s !== 'memory:personal'));
   });
 });
 

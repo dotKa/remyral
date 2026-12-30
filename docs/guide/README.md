@@ -23,6 +23,7 @@ Add the guide to the table below.
 | Getting started | [mobile-app.md](en/mobile-app.md) | [mobil-uygulama.md](tr/mobil-uygulama.md) | Installing the console as a phone app (PWA) and push notifications |
 | Jobs and agents | [merging.md](en/merging.md) | [birlestirme.md](tr/birlestirme.md) | Master-managed integration: many agents, one branch, one PR |
 | Runtimes and cost | [usage-limit-fallback.md](en/usage-limit-fallback.md) | [limit-fallback.md](tr/limit-fallback.md) | Usage limits: wait or fall back to another runtime |
+| Knowledge | [shared-agent-memory.md](en/shared-agent-memory.md) | [ortak-ajan-hafizasi.md](tr/ortak-ajan-hafizasi.md) | Shared agent memory: local Claude Code, Codex and Gemini CLI use Remyral's memory (MCP) |
 
 ## Index (Turkish guides)
 
@@ -55,6 +56,7 @@ Add the guide to the table below.
 | Knowledge | [proje-hafizasi.md](tr/proje-hafizasi.md) | Project memory and semantic search |
 | | [hafiza-katmanlari.md](tr/hafiza-katmanlari.md) | Memory layers: rules, facts, decisions, lessons |
 | | [hafiza-ice-aktarma.md](tr/hafiza-ice-aktarma.md) | Importing memory from another assistant |
+| | [ortak-ajan-hafizasi.md](tr/ortak-ajan-hafizasi.md) | Shared agent memory for local agents (MCP server) |
 | | [skill-mekanizmasi.md](tr/skill-mekanizmasi.md) | Skills |
 | Integrations | [github.md](tr/github.md) | GitHub App connection |
 | | [gitlab-bitbucket.md](tr/gitlab-bitbucket.md) | GitLab and Bitbucket |

@@ -59,6 +59,7 @@ export * from './usage-limit.js';
 export * from './runtime-usage.js';
 export * from './runtime-accounts.js';
 export * from './memory-proposals.js';
+export * from './repository-key.js';
 export * from './step-outcome.js';
 export * from './continuity.js';
 export * from './reasons.js';

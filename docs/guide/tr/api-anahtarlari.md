@@ -9,7 +9,11 @@ rolünden fazlasını yapamaz.
 **Ayarlar → API anahtarları → Anahtar oluştur:**
 
 - **Ad:** anahtarı nerede kullandığını hatırlatan bir ad (ör. "ci-deploy").
-- **Yetkiler:** Okuma · İş yazma · Onaylar · Deploy · Yönetim. Yalnızca gereken yetkileri seç.
+- **Yetkiler:** Okuma · İş yazma · Onaylar · Deploy · Yönetim · Hafıza önerileri · Kişisel kurallarım. Yalnızca
+  gereken yetkileri seç. Son ikisi bilgisayarındaki ajanların Remyral hafızasını kullanması içindir
+  ([ortak-ajan-hafizasi.md](ortak-ajan-hafizasi.md)): **Hafıza önerileri** ajanların öğrendiklerini hafıza önerisi
+  olarak göndermesine izin verir (operatör ve üstü); **Kişisel kurallarım** kendi kişisel kurallarını o ajanların
+  okuduğu hafızaya ekler (yalnızca seninkiler, varsayılan kapalı; servis hesaplarında yok).
 - **Süre:** varsayılan 90 gün; en uzun süreyi güvenlik politikası belirler.
 - **IP aralıkları (isteğe bağlı):** anahtar yalnızca bu adreslerden kabul edilir.
 

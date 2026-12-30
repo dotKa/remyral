@@ -26,6 +26,8 @@ export default {
     approvals: 'Approvals',
     deploy: 'Deploys',
     admin: 'Administration',
+    'memory:propose': 'Memory proposals',
+    'memory:personal': 'My personal rules',
   },
   scopeHints: {
     read: 'Reads jobs, workflows, deploy status, usage and outputs.',
@@ -33,6 +35,10 @@ export default {
     approvals: 'Decides approval requests, workflow and deploy approvals.',
     deploy: 'Requests deploys, Pages and DNS changes; opens previews.',
     admin: 'Machines, integrations, the audit log, budgets and project settings (administrators).',
+    'memory:propose':
+      'Agents on your computer (Claude Code, Codex, Gemini CLI) propose lessons and facts; they arrive as memory suggestions.',
+    'memory:personal':
+      'Your own personal rules join the memory those agents read. Never anyone else’s. Personal tokens only.',
   },
   states: { active: 'Active', expired: 'Expired', revoked: 'Revoked' },
   roles: { admin: 'Administrator', operator: 'Operator', viewer: 'Viewer' },

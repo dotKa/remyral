@@ -105,7 +105,7 @@ fetched from their publishers at run time and are not listed here either.
 - avvio@9.3.1
 - body-parser@2.4.0
 - bowser@2.14.1
-- bullmq@6.3.11
+- bullmq@6.7.14
 - bytes@3.1.2
 - call-bind-apply-helpers@1.0.2
 - call-bound@1.0.4
@@ -117,7 +117,7 @@ fetched from their publishers at run time and are not listed here either.
 - cookie@0.7.2, 2.0.1
 - cors@2.8.6
 - crelt@1.0.7
-- cron-parser@5.10.1
+- cron-parser@5.10.7
 - cross-spawn@7.1.2
 - debug@4.4.3
 - depd@2.0.0
@@ -153,7 +153,7 @@ fetched from their publishers at run time and are not listed here either.
 - has-symbols@1.1.0
 - hasown@2.0.4
 - helmet@8.3.0
-- hono@4.13.20
+- hono@4.13.28
 - http-errors@2.0.1
 - iconv-lite@0.7.3
 - ioredis@6.0.0
@@ -173,7 +173,7 @@ fetched from their publishers at run time and are not listed here either.
 - mime-db@1.54.0
 - mime-types@3.0.2
 - ms@2.1.3
-- msgpackr@2.1.0
+- msgpackr@2.1.4
 - negotiator@1.1.0
 - node-abort-controller@3.1.1
 - object-assign@4.1.1
@@ -311,7 +311,7 @@ fetched from their publishers at run time and are not listed here either.
 - isexe@2.0.0
 - once@1.4.0
 - pg-int8@1.0.1
-- semver@7.8.5
+- semver@7.8.6
 - setprototypeof@1.2.0
 - split2@4.2.0
 - which@2.0.2
@@ -329,7 +329,7 @@ fetched from their publishers at run time and are not listed here either.
 
 ### 0BSD (1)
 
-- tslib@2.8.1
+- tslib@2.8.1, 2.9.1
 
 ### BSD-2-Clause (1)
 

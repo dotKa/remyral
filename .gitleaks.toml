@@ -29,7 +29,7 @@ paths = ['''(^|/)apps/master/test/fixtures/tls/test-only-localhost\.key\.pem$'''
 description = """Secret detection / redaction tests: the fake values must have the shape of a real provider token \
 (sk-ant-, sk_live_, ghp_, glpat-, PEM headers, ...) so the redaction rules match them. None is a real credential."""
 paths = [
-  '''(^|/)apps/master/test/integration/(context|coolify-dedupe|memory-import|memory-layers|remote-ops)\.test\.ts$''',
+  '''(^|/)apps/master/test/integration/(context|coolify-dedupe|memory-agent|memory-import|memory-layers|remote-ops)\.test\.ts$''',
   '''(^|/)apps/master/test/unit/(p18-leftovers-misc|preview-tunnels)\.test\.ts$''',
   '''(^|/)apps/worker/test/(blob-upload|functions-http|functions-runner|git-central-runner|remote-ops-agent)\.test\.ts$''',
   '''(^|/)packages/agent-adapters/test/(approval-details|opencode-assistant|opencode-units|pi-assistant|pi-units)\.test\.ts$''',

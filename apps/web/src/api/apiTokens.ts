@@ -6,7 +6,16 @@ import { apiRequest, int, nullableStr, obj, str, strArray } from './client';
  * create / rotate and is never stored by the console.
  */
 
-export const TOKEN_SCOPES = ['read', 'jobs:write', 'approvals', 'deploy', 'admin'] as const;
+export const TOKEN_SCOPES = [
+  'read',
+  'jobs:write',
+  'approvals',
+  'deploy',
+  'admin',
+  // p23-shared-agent-memory (ADR-0070): local agents propose memory; your personal rules in their context.
+  'memory:propose',
+  'memory:personal',
+] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 export type TokenState = 'active' | 'expired' | 'revoked';
 export type ServiceRole = 'admin' | 'operator' | 'viewer';

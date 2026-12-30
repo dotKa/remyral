@@ -31,6 +31,17 @@ import { redactChatText, stillSecret } from '../search/chat-text.js';
 import { projectChatEligible, type SearchService } from '../search/service.js';
 import { AUTO_LEARN_MODES, AUTO_LEARN_POLICY_VERSION, type AutoLearnMode } from './auto-learn.js';
 import {
+  type ExternalAgent,
+  externalAllowance,
+  externalProvenance,
+  type ExternalRefusal,
+  type ExternalType,
+  lessonRuntime,
+  MAX_EXTERNAL_CONTENT,
+  MAX_EXTERNAL_ITEMS,
+  MAX_EXTERNAL_TITLE,
+} from './external.js';
+import {
   AutoLearner,
   type AutoLearnProjectStats,
   type AutoLearnRunStats,
@@ -82,7 +93,7 @@ export type SuggestionMode = 'off' | 'rules' | 'assisted';
 /** p17-auto-learning: `merged` — folded into another suggestion or an active record that already says it. */
 export type SuggestionState = 'pending' | 'accepted' | 'dismissed' | 'merged';
 /** p11-memory-layers: `agent` = a running job's own proposal (LESSON: / MEMORY: lines of its output, memory events). */
-export type SuggestionSource = 'job' | 'agent_summary' | 'chat' | 'agent';
+export type SuggestionSource = 'job' | 'agent_summary' | 'chat' | 'agent' | 'external';
 
 export interface SuggestionSettings {
   readonly project: string;
@@ -173,6 +184,15 @@ export interface SuggestionView {
   readonly mergedIntoDocument: string | null;
   /** The suggestions merged into this one (evidence). */
   readonly mergedSources: readonly MergedSource[];
+  /**
+   * p23-shared-agent-memory: proposed by an agent running outside Remyral — which agent, the token it came through
+   * (null: a console session or a deleted token) and whose token it was. Null for every other source.
+   */
+  readonly external: {
+    readonly agent: string;
+    readonly tokenId: string | null;
+    readonly by: string | null;
+  } | null;
 }
 
 export interface ProposeResult {
@@ -268,6 +288,17 @@ export class ChatNotSharedError extends SuggestionError {
     'This conversation has no messages shared with the project’s knowledge (check the project link and “Share with project knowledge”).';
 }
 
+/** p23-shared-agent-memory: an external agent's proposals are over the per-token or per-person cap. */
+export class ExternalProposalLimitError extends SuggestionError {
+  override name = 'ExternalProposalLimitError';
+  readonly httpStatus = 429;
+  readonly publicMessage =
+    'Too many memory proposals from outside Remyral for now (per token per hour, per person per day). Try again later.';
+  constructor(readonly code: ExternalRefusal) {
+    super(`external memory proposals refused: ${code}`);
+  }
+}
+
 export class SuggestionNotUndoableError extends SuggestionError {
   override name = 'SuggestionNotUndoableError';
   readonly code = 'memory_suggestion_not_undoable';
@@ -326,6 +357,9 @@ interface SuggestionRow {
   merged_into: string | null;
   merged_doc_id: string | null;
   evidence: MergedSource[];
+  external_agent: string | null;
+  api_token_id: string | null;
+  created_by_name: string | null;
 }
 
 /** The chat message a pass suggestion came from, while it is still shared with the suggestion's project. */
@@ -355,7 +389,9 @@ const COLS = `s.id::text AS id, s.project, s.state, s.source, s.job_id::text AS 
   s.auto_outcome, s.auto_reasons, s.auto_policy, s.auto_at, s.auto_accepted, s.undone_at,
   (SELECT mr.status FROM memory_records mr WHERE mr.doc_id = s.accepted_doc_id) AS record_status,
   (SELECT mr.expires_at FROM memory_records mr WHERE mr.doc_id = s.accepted_doc_id) AS record_expires_at,
-  s.merged_into::text AS merged_into, s.merged_doc_id::text AS merged_doc_id, s.evidence`;
+  s.merged_into::text AS merged_into, s.merged_doc_id::text AS merged_doc_id, s.evidence,
+  s.external_agent, s.api_token_id::text AS api_token_id,
+  (SELECT u.username FROM users u WHERE u.id = s.created_by AND s.source = 'external') AS created_by_name`;
 
 /**
  * The line of a (redacted) chat message a learning was read from, as a short snippet; null when nothing fits or it
@@ -442,6 +478,10 @@ function view(r: SuggestionRow, viewer: string | null = null): SuggestionView {
     mergedInto: r.merged_into,
     mergedIntoDocument: r.merged_doc_id,
     mergedSources: r.evidence,
+    external:
+      r.source !== 'external' || r.external_agent === null
+        ? null
+        : { agent: r.external_agent, tokenId: r.api_token_id, by: r.created_by_name },
   };
 }
 
@@ -516,6 +556,8 @@ interface Candidate extends Learning {
   readonly recordType?: RecordType;
   readonly runtime?: string | null;
   readonly attemptId?: string;
+  /** p23-shared-agent-memory: an agent outside Remyral and the token it came through. */
+  readonly external?: { readonly agent: ExternalAgent; readonly tokenId: string | null };
 }
 
 interface ChatSourceRow {
@@ -876,13 +918,15 @@ export class MemorySuggestionService {
       let record: RecordView | null = null;
       try {
         const source =
-          row.job_id !== null
-            ? `job ${row.job_id}`
-            : row.chat_seq !== null
-              ? `chat message #${String(row.chat_seq)}`
-              : row.thread_id !== null
-                ? 'chat'
-                : row.source;
+          row.source === 'external' && row.external_agent !== null
+            ? externalProvenance(row.external_agent, row.api_token_id)
+            : row.job_id !== null
+              ? `job ${row.job_id}`
+              : row.chat_seq !== null
+                ? `chat message #${String(row.chat_seq)}`
+                : row.thread_id !== null
+                  ? 'chat'
+                  : row.source;
         if (this.records !== undefined) {
           // p11-memory-layers: the accepted suggestion becomes a typed record (provenance + evidence + lifecycle).
           const type = edit.type ?? row.record_type ?? 'fact';
@@ -1374,10 +1418,11 @@ export class MemorySuggestionService {
         `INSERT INTO memory_suggestions
            (project, state, source, job_id, thread_id, rule, title, content, fingerprint, similar_doc_id, similarity,
             similarity_method, created_by, created_at, chat_message_id, chat_seq, chat_author, chat_owner, chat_at,
-            record_type, runtime, attempt_id, replaces_doc_id, replaces_reason, embedding, embedding_model)
+            record_type, runtime, attempt_id, replaces_doc_id, replaces_reason, embedding, embedding_model,
+            external_agent, api_token_id)
          VALUES ($1, 'pending', $2, $3, (SELECT t.id FROM chat_threads t WHERE t.id = $4::uuid), $5, $6, $7, $8, $9, $10,
                  $11, $12, $13, (SELECT m.id FROM chat_messages m WHERE m.id = $14::uuid), $15, $16, $17, $18,
-                 $19, $20, $21, $22, $23, $24, $25)
+                 $19, $20, $21, $22, $23, $24, $25, $26, (SELECT k.id FROM api_tokens k WHERE k.id = $27::uuid))
          ON CONFLICT (project, fingerprint) DO NOTHING
          RETURNING id::text AS id`,
         [
@@ -1406,6 +1451,8 @@ export class MemorySuggestionService {
           replaces?.reason ?? null,
           embedded?.vectors[i] == null ? null : Array.from(embedded.vectors[i] ?? []),
           embedded?.vectors[i] == null ? null : embedded.model,
+          c.external?.agent ?? null,
+          c.external?.tokenId ?? null,
         ],
       );
       const id = ins.rows[0]?.id;
@@ -1653,6 +1700,144 @@ export class MemorySuggestionService {
           target,
           outcome: 'denied',
           metadata: { code: err.code, source: 'agent' },
+        });
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * p23-shared-agent-memory (ADR-0070): proposals of an agent running OUTSIDE Remyral (the caller's own Claude Code,
+   * Codex, Gemini CLI … through `remyral-worker memory-mcp`, with the caller's API token). Operator+ in the project.
+   * Like a job's agent proposals they are independent of the project's suggestion mode, but the project's memory-write
+   * policy (enabled, size, hourly rate) applies, plus a per-token hourly and a per-person daily cap. They are filed as
+   * `external` suggestions — secret scan, de-duplication and the auto-learning policy exactly as for every other
+   * suggestion (rules and decisions always wait for a person) — and are NEVER written as records here.
+   */
+  async proposeFromExternal(
+    user: ContextActor,
+    input: {
+      readonly project: string;
+      readonly agent: ExternalAgent;
+      /** The API token of the request (null: a console session). */
+      readonly tokenId: string | null;
+      readonly items: readonly {
+        readonly type: ExternalType;
+        readonly title: string;
+        readonly content: string;
+      }[];
+    },
+    meta: RequestMeta = {},
+  ): Promise<ProposeResult & { readonly refused: string | null }> {
+    const actor = { type: 'user' as const, id: user.id };
+    const target = `memory-suggestions:${input.project.slice(0, 128)}`;
+    try {
+      this.checkProject(input.project);
+      const role = this.visibleRole(user, input.project);
+      if (!roleAtLeast(role, 'operator')) throw new ContextForbiddenError('role');
+      if (input.items.length === 0 || input.items.length > MAX_EXTERNAL_ITEMS) {
+        throw new InvalidContextInputError([{ field: 'items', code: 'count' }]);
+      }
+      if (input.tokenId !== null && !UUID.test(input.tokenId)) {
+        throw new InvalidContextInputError([{ field: 'token', code: 'invalid_format' }]);
+      }
+      const policy = await loadNamespacePolicy(this.pool, projectNamespace(input.project));
+      const now = this.clock();
+      const { rows: counted } = await this.pool.query<{
+        token_hour: number;
+        user_day: number;
+        project_hour: number;
+      }>(
+        `SELECT count(*) FILTER (WHERE source = 'external' AND api_token_id = $2::uuid
+                                   AND created_at > $4::timestamptz - interval '1 hour')::int AS token_hour,
+                count(*) FILTER (WHERE source = 'external' AND created_by = $3::uuid
+                                   AND created_at > $4::timestamptz - interval '24 hours')::int AS user_day,
+                count(*) FILTER (WHERE project = $1 AND source IN ('agent', 'external')
+                                   AND created_at > $4::timestamptz - interval '1 hour')::int AS project_hour
+           FROM memory_suggestions
+          WHERE (project = $1 OR created_by = $3::uuid OR api_token_id = $2::uuid)
+            AND created_at > $4::timestamptz - interval '24 hours'`,
+        [input.project, input.tokenId, user.id, now],
+      );
+      const c = counted[0];
+      const allowance = externalAllowance(
+        { tokenLastHour: input.tokenId === null ? 0 : (c?.token_hour ?? 0), userLastDay: c?.user_day ?? 0 },
+        input.items.length,
+      );
+      if (allowance.allowed === 0 && allowance.refusal !== null) {
+        throw new ExternalProposalLimitError(allowance.refusal);
+      }
+      let projectHour = c?.project_hour ?? 0;
+      let refusal: MemoryWriteRefusal | ExternalRefusal | null = allowance.refusal;
+      const allowed: (typeof input.items)[number][] = [];
+      for (const it of input.items.slice(0, allowance.allowed)) {
+        const r = checkMemoryWrite(policy, {
+          contentBytes: Buffer.byteLength(it.content, 'utf8'),
+          writesByJob: 0,
+          writesLastHour: projectHour,
+        });
+        if (r !== null) {
+          refusal = r;
+          if (r === 'memory_too_large') continue;
+          break;
+        }
+        allowed.push(it);
+        projectHour += 1;
+      }
+      if (allowed.length === 0 && refusal !== null) {
+        throw refusal === 'external_token_rate' || refusal === 'external_user_quota'
+          ? new ExternalProposalLimitError(refusal)
+          : new MemoryWriteRefusedError(refusal);
+      }
+      const runtime = lessonRuntime(input.agent);
+      const res = await this.propose(
+        input.project,
+        allowed.map((it) => {
+          const cl = cleanLearning(
+            it.title.slice(0, MAX_EXTERNAL_TITLE + 40),
+            it.content.slice(0, MAX_EXTERNAL_CONTENT),
+          );
+          return {
+            rule: 'external',
+            title: cl.title,
+            content: cl.content,
+            source: 'external' as const,
+            jobId: null,
+            threadId: null,
+            createdBy: user.id,
+            recordType: it.type,
+            runtime: it.type === 'lesson' ? runtime : null,
+            external: { agent: input.agent, tokenId: input.tokenId },
+          };
+        }),
+      );
+      await this.audit.record({
+        actor,
+        action: 'memory.suggestion.propose',
+        target,
+        outcome: 'success',
+        ...meta,
+        metadata: {
+          project: input.project,
+          source: 'external',
+          agent: input.agent,
+          types: allowed.map((it) => it.type),
+          proposed: res.proposed,
+          duplicates: res.duplicates,
+          skippedSecrets: res.skippedSecrets,
+          ...(refusal === null ? {} : { refused: refusal }),
+        },
+      });
+      return { ...res, refused: refusal };
+    } catch (err) {
+      if (err instanceof ContextError) {
+        await this.audit.record({
+          actor,
+          action: 'memory.suggestion.propose',
+          target,
+          outcome: 'denied',
+          ...meta,
+          metadata: { code: err.code, source: 'external', agent: input.agent },
         });
       }
       throw err;

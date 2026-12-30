@@ -249,7 +249,10 @@ export class ApiTokenService {
   }
 
   /** What the create form needs: the policy's limits, the scopes the caller can give, grantable events. */
-  async creationRules(role: Role): Promise<{
+  async creationRules(
+    role: Role,
+    kind: TokenKind = 'personal',
+  ): Promise<{
     personal: boolean;
     maxDays: number;
     defaultDays: number;
@@ -263,7 +266,7 @@ export class ApiTokenService {
       maxDays: p.apiTokens.maxDays,
       defaultDays: Math.min(DEFAULT_TOKEN_DAYS, p.apiTokens.maxDays),
       eventGrants: p.apiTokens.eventGrants,
-      scopes: reachableScopes(role),
+      scopes: reachableScopes(role, kind),
       grantableEvents: p.apiTokens.eventGrants && roleAtLeast(role, 'admin') ? [...GRANTABLE_EVENTS] : [],
     };
   }
@@ -407,7 +410,7 @@ export class ApiTokenService {
     }
     // A service account above the actor's own role is not theirs to arm.
     if (kind === 'service' && !roleAtLeast(actor.role, principal.role)) await refuse(forbidden());
-    const scopes = await this.#scopes(input.scopes, principal.role, refuse);
+    const scopes = await this.#scopes(input.scopes, principal.role, kind, refuse);
     const days = input.expiresInDays;
     if (!Number.isInteger(days) || days < 1 || days > policy.apiTokens.maxDays) {
       await refuse(
@@ -868,10 +871,12 @@ export class ApiTokenService {
   async #scopes(
     values: readonly string[],
     role: Role,
+    kind: TokenKind,
     refuse: (e: HttpError) => Promise<never>,
   ): Promise<TokenScope[]> {
     if (values.length === 0) await refuse(badRequest('scope_required', 'Choose at least one scope.'));
-    const reachable = reachableScopes(role);
+    // p23-shared-agent-memory: `memory:personal` only on a personal token (a service account has no personal rules).
+    const reachable = reachableScopes(role, kind);
     for (const v of values) {
       if (!(TOKEN_SCOPES as readonly string[]).includes(v) || !reachable.includes(v as TokenScope)) {
         await refuse(

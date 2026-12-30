@@ -33,6 +33,13 @@ import type { Messages } from '@remyral/i18n';
 import { useT } from '../../../../i18n/I18nProvider';
 import { RelatedContextSetting } from '../../../related/RelatedWork';
 
+/** p23-shared-agent-memory: the display name of an agent outside Remyral (Remyral runtimes keep their own names). */
+function externalAgentName(agent: string, other: string): string {
+  if (agent === 'gemini-cli') return 'Gemini CLI'; // i18n-ignore (product name)
+  if (agent === 'other') return other;
+  return runtimeName(agent);
+}
+
 type SuggestionWords = Messages['projectTabs']['suggestions'];
 
 /**
@@ -628,6 +635,13 @@ function SuggestionRow(props: {
             {t.agentSuggestion({ runtime: s.runtime === null ? '' : `${runtimeName(s.runtime)} ` })}
             {s.jobId !== null ? ' ·' : ''}
           </>
+        ) : s.source === 'external' ? (
+          <span data-testid="memory-external-source">
+            {t.externalSuggestion({
+              agent: externalAgentName(s.external?.agent ?? 'other', t.externalAgentOther),
+              by: s.external?.by ?? '',
+            })}
+          </span>
         ) : (
           <>
             {ruleText(t, s.rule)} · {source}

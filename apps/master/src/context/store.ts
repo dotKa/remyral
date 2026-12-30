@@ -27,6 +27,7 @@ import {
   scanForSecrets,
   userCanRead,
   userCanWrite,
+  userNamespace,
   writeRoleFloor,
 } from '@remyral/memory';
 import type pg from 'pg';
@@ -157,6 +158,28 @@ export interface BundleRequest {
   readonly project: string;
   readonly runtime: string;
   readonly jobId?: string | undefined;
+  /**
+   * p23-shared-agent-memory: include the caller's own personal rules in a preview (no `jobId`). Default true (a
+   * console session); an API token without `memory:personal` passes false.
+   */
+  readonly includePersonal?: boolean | undefined;
+}
+
+/** p23-shared-agent-memory: the bundle an agent running outside Remyral receives. */
+export interface AgentBundleRequest {
+  readonly project: string;
+  /** A Remyral runtime (its runtime-specific lessons join), or null (only runtime-agnostic items). */
+  readonly runtime: RuntimeKind | null;
+  /** The caller's own `user:<id>` rules join (never anyone else's). */
+  readonly includePersonal: boolean;
+}
+
+export interface AgentBundleView {
+  /** The bundle WITHOUT the items the caller's role may not read (they are counted in `withheld`). */
+  readonly bundle: ContextBundle;
+  readonly withheld: number;
+  /** Personal rules included. */
+  readonly personal: number;
 }
 
 export interface BundleView {
@@ -1185,14 +1208,57 @@ export class ContextStore {
         result = await this.resolveCurrent(this.pool, req.project, runtime, job.user);
       }
     } else {
-      // Preview: the caller's own rules, as a job they create would get them.
-      result = await this.resolveCurrent(this.pool, req.project, runtime, user.id);
+      // Preview: the caller's own rules, as a job they create would get them (p23: unless a token may not read them).
+      result = await this.resolveCurrent(
+        this.pool,
+        req.project,
+        runtime,
+        req.includePersonal === false ? null : user.id,
+      );
     }
     const withheld = new Set<string>();
     for (const [docId, readRole] of result.readRoles) {
       if (!userCanRead({ readRole }, role)) withheld.add(docId);
     }
     return { bundle: result.bundle, pinned, withheld };
+  }
+
+  /**
+   * p23-shared-agent-memory (ADR-0070): the current bundle for an agent running outside Remyral — the same resolution
+   * a job of the caller would get (platform policy → global rules → the caller's personal rules → project rules →
+   * decisions → facts → lessons), operator+ in the project. Not pinned and not recorded as a delivery (no job); the
+   * route audits the read. Items the caller's role may not read are left out (never rendered), and without a Remyral
+   * runtime only runtime-agnostic items are used.
+   */
+  async agentBundle(user: ContextActor, req: AgentBundleRequest): Promise<AgentBundleView> {
+    const role = roleIn(user, projectNamespace(req.project));
+    if (role === null || !roleAtLeast(role, 'operator')) throw new ContextForbiddenError('role');
+    // A runtime-agnostic bundle is resolved for a nominal runtime after dropping every runtime-specific version.
+    const runtime = this.checkBundleRequest(req.project, req.runtime ?? 'claude-code');
+    const owner = req.includePersonal ? user.id : null;
+    const result = await this.resolveCurrent(
+      this.pool,
+      req.project,
+      runtime,
+      owner,
+      null,
+      req.runtime === null,
+    );
+    const hidden = new Set<string>();
+    for (const [docId, readRole] of result.readRoles) {
+      if (!userCanRead({ readRole }, role)) hidden.add(docId);
+    }
+    const ownNs = owner === null ? null : userNamespace(owner);
+    const items = result.bundle.items
+      .filter((i) => !hidden.has(i.docId))
+      // Defence in depth: a personal item can only ever be the caller's own.
+      .filter((i) => !i.namespace.startsWith('user:') || i.namespace === ownNs)
+      .map((i, idx) => ({ ...i, position: idx + 1 }));
+    return {
+      bundle: { ...result.bundle, items },
+      withheld: result.bundle.items.length - items.length,
+      personal: items.filter((i) => i.layer === 'user').length,
+    };
   }
 
   /**
@@ -1377,8 +1443,10 @@ export class ContextStore {
     runtime: RuntimeKind,
     user: string | null = null,
     relevance: ReadonlyMap<string, number> | null = null,
+    /** p23-shared-agent-memory: only versions without a runtime restriction (an agent that is no Remyral runtime). */
+    runtimeAgnostic = false,
   ): Promise<{ bundle: ContextBundle; readRoles: Map<string, Role> }> {
-    const { rows } = await db.query<DocRow & VersionRow & { record_type: RecordTypeName | null }>(
+    const { rows: all } = await db.query<DocRow & VersionRow & { record_type: RecordTypeName | null }>(
       `SELECT ${DOC_COLUMNS}, ${VERSION_META_COLUMNS}, v.content, r.type AS record_type
          FROM context_documents d
          JOIN context_doc_versions v ON v.doc_id = d.id AND v.version = d.current_version
@@ -1392,6 +1460,7 @@ export class ContextStore {
                         OR EXISTS (SELECT 1 FROM context_doc_grants g WHERE g.doc_id = d.id AND g.project = $2))))`,
       [projectNamespace(project), project, user, this.clock()],
     );
+    const rows = runtimeAgnostic ? all.filter((r) => r.runtimes === null) : all;
     const types = new Map(rows.map((r) => [r.id, r.record_type ?? undefined]));
     return this.resolveRows(rows, project, runtime, undefined, user, types, relevance);
   }
