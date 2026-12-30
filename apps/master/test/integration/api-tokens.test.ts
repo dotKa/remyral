@@ -127,6 +127,8 @@ describeIntegration('API tokens (integration, p16-api-tokens)', { timeout: 120_0
       'jobs:write',
       'approvals',
       'deploy',
+      'memory:propose',
+      'memory:personal',
     ]);
     const created = (await auditRows(h, 'api_token.create')).filter((r) => r.outcome === 'success');
     expect(created.at(-1)?.target).toBe(`api-token:${out.token.id}`);
