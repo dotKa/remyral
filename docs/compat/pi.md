@@ -23,6 +23,18 @@ Status legend used in this file:
 
 ## 2. Pinned versions
 
+**Overrides 2026-12-30: `minimatch` 11.0.10 -> 11.0.30 in the 1.8.0 lock and the 1.6.0 rollback lock**
+(docs/security/dependency-policy.md §4). 11.0.10 has GHSA-p9q2-3w37-w9wr (moderate, fixed in 11.0.25); no Pi release
+depends on a fixed version. 11.0.30 (released 2026-12-28) is the newest release older than the 24 h minimum release
+age. The `overrides` entry in `infra/worker/images/pi/package.json` moves to 11.0.30; the 1.6.0 snapshot
+(`infra/worker/runtimes/pi/previous/package-lock.json`) was regenerated the same way with npm `overrides`
+`cross-spawn` 7.1.2, `minimatch` 11.0.30, `semver` 7.8.6 and `npm install --package-lock-only --ignore-scripts
+--before=<now - 24 h>`. In both locks only `minimatch` and its dependencies changed (`@isaacs/nonrecursive-glob-match`
+1.1.0 -> 1.1.14, a nested `brace-expansion` 5.1.6 for minimatch's new `^5.1.6` range); Pi's root integrity is
+unchanged. The worker's install set was regenerated; the fix reaches installs with the next worker release.
+`pi-real`, `pi-assistant-real` and `pi-subtasks-real` passed on darwin-arm64 against `npm ci` of the 1.8.0 lock
+(31 tests); the 1.6.0-era suites were not re-run against the regenerated rollback lock.
+
 **Overrides 2026-12-17: the 1.6.0 rollback lock** (`infra/worker/runtimes/pi/previous/package-lock.json`, the one
 allowed downgrade; docs/security/dependency-policy.md §4). The 1.6.0 lock still had `cross-spawn` 7.0.6
 (GHSA-ghv9-86vm-4v8m, critical; GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f, high), `minimatch` 11.0.3

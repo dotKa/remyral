@@ -47,6 +47,14 @@ Release tooling reads the notes of a release from its section here (falling back
   the assistant host now waits (bounded) for turns that are still starting, which created their session after the stop
   and left it and its scratch directory behind.
 
+### Security
+
+- Dependency advisories patched: hono 4.13.28 instead of 4.13.22 in the Claude Code runtime's lockfile and its
+  rollback pin (GHSA-fchq-xxfc-3c5m, low; SDK and CLI pins unchanged; the control plane already uses 4.13.28), and
+  minimatch 11.0.30 instead of 11.0.10 (GHSA-p9q2-3w37-w9wr, moderate) in the Pi runtime's lockfile and its 1.6.0
+  rollback pin and in the workspace's lint tooling. The runtime fixes reach workers with the next worker release; a
+  machine that already has the same runtime version installed keeps the old packages until it is reinstalled.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added
