@@ -169,8 +169,9 @@ export function createToolHandlers(
           'No project given and the working directory has no git remote "origin". Pass project, or start the server with --project.',
         );
       }
-      // Only the reduced host/path is sent (a remote URL may embed a credential).
-      const found = await deps.api.projectsFor(key);
+      // Only the reduced host/path is sent (a remote URL may embed a credential), as an https URL: the master parses
+      // the parameter as a git remote with the same repositoryKey, which refuses a bare host/path.
+      const found = await deps.api.projectsFor(`https://${key}`);
       if (found.items.length === 1 && found.items[0] !== undefined) return found.items[0].id;
       if (found.items.length === 0) {
         throw new ToolProblem(

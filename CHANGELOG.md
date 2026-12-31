@@ -6,6 +6,12 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Fixed
+
+- Shared agent memory: `remyral-worker memory-mcp` could not find the project from the working folder's git remote (the
+  master answered `400 invalid_repository`), because it sent the bare `host/path` the master does not accept as a
+  remote. It now sends it as an `https://` URL (still without any credential from the remote). Worker only.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added

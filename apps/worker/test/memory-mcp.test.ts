@@ -1,5 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
+import { repositoryKey } from '@remyral/protocol';
 import { MemoryApi } from '../src/memory-mcp/api.js';
 import { memoryMcpCommand } from '../src/memory-mcp/command.js';
 import {
@@ -239,8 +240,11 @@ describe('memory tools against the master API (unit, fake fetch)', () => {
     await h.callTool('memory_context', {});
     expect(f.calls.filter((c) => c.url.includes('/projects')).length).toBe(1); // cached
     expect(f.calls[0]?.url).toBe(
-      'https://r.example.test/api/memory/agent/projects?repository=github.com%2Facme%2Fweb',
+      'https://r.example.test/api/memory/agent/projects?repository=https%3A%2F%2Fgithub.com%2Facme%2Fweb',
     );
+    // The master reduces the parameter with the same function: it must parse back to the same key.
+    const sent = new URL(f.calls[0]?.url ?? '').searchParams.get('repository') ?? '';
+    expect(repositoryKey(sent)).toBe('github.com/acme/web');
     expect(JSON.stringify(f.calls)).not.toContain('SECRETVALUE');
   });
 
