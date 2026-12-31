@@ -37,6 +37,7 @@ The SDK spawns the CLI itself. The SDK option `spawnClaudeCodeProcess(options): 
 | `permissionMode` | `default` (ask-all, ask-sensitive) / `dontAsk` (deny-sensitive) | never `auto`, `acceptEdits`, `bypassPermissions` |
 | `allowDangerouslySkipPermissions` | `false` | |
 | `settings`, `managedSettings` | `{ permissions: { disableBypassPermissionsMode: 'disable' } }` | flag + policy layer |
+| `settingsDelivery` | `'initialize'` | the flag layer (`settings` + `sandbox`) goes over stdin in the initialize request, not on argv (`ps`); prompts wait for `settings_applied` (docs/compat/claude-code.md §1) |
 | `permissionPrompts` / `canUseTool` | `'host'` / our approval bridge | |
 | `strictMcpConfig`, `mcpServers`, `plugins` | `true`, `{}`, `[]` | no repo MCP servers or plugins |
 | `verbatimPrompts` | `true` | job prompts are not expanded (`@path`, slash commands) |

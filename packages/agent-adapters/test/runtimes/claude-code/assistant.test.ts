@@ -258,6 +258,9 @@ describe('Claude Code assistant engine (p5-ops-chat)', () => {
     expect(o?.permissionMode).toBe('dontAsk');
     expect(o?.allowDangerouslySkipPermissions).toBe(false);
     expect(o?.settingSources).toEqual([]);
+    expect(o?.settings).toEqual({ permissions: { disableBypassPermissionsMode: 'disable' } });
+    expect(o?.managedSettings).toEqual({ permissions: { disableBypassPermissionsMode: 'disable' } });
+    expect(o?.settingsDelivery).toBe('initialize');
     expect(o?.strictMcpConfig).toBe(true);
     expect(Object.keys(o?.mcpServers ?? {})).toEqual(['remyral']);
     expect(o?.plugins).toEqual([]);

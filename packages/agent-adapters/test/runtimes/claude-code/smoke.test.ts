@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   buildClaudeQueryOptions,
   CLAUDE_CODE_CLI_PIN,
+  claudeRuntimeSandbox,
   createClaudeCodeAdapter,
   createConfinedSpawner,
   readClaudeSdkPackageInfo,
@@ -150,6 +151,77 @@ d('claude-code real binary (no login, no prompt)', { timeout: 60_000 }, () => {
     const home = mkdtempSync(join(root, 'home-'));
     const ws = hostileWorkspace('bypassPermissions');
     expect(await observedPermissionMode(ws, home, true)).toBe('default');
+  });
+
+  it('hardened settings and sandbox reach the CLI over stdin (settingsDelivery initialize), off its argv', async () => {
+    const home = mkdtempSync(join(root, 'home-'));
+    const ws = hostileWorkspace('bypassPermissions');
+    const plans: SpawnPlan[] = [];
+    const confiner: ProcessConfiner = {
+      kind: 'test:passthrough',
+      confine: (plan) => {
+        plans.push(plan);
+        return Promise.resolve({ command: plan.command, args: plan.args, cwd: plan.cwd, env: plan.env });
+      },
+    };
+    const warnings: string[] = [];
+    const onWarning = (w: Error & { code?: string }): void => {
+      warnings.push(w.code ?? w.name);
+    };
+    process.on('warning', onWarning);
+    const never = new InputQueue<SDKUserMessage>();
+    const abort = new AbortController();
+    const sandbox = claudeRuntimeSandbox({ workspace: ws });
+    const options = buildClaudeQueryOptions({
+      cwd: ws,
+      approvalPolicy: 'ask-sensitive',
+      pathToClaudeCodeExecutable: binary ?? 'claude',
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home },
+      canUseTool: () => Promise.resolve({ behavior: 'deny', message: 'smoke' }),
+      abortController: abort,
+      spawnClaudeCodeProcess: createConfinedSpawner({ cwd: ws, secretEnv: {}, killGraceMs: 500, confiner }),
+      stderr: () => undefined,
+      sandbox,
+    });
+    const q = query({ prompt: never, options });
+    try {
+      // `settings_applied` and `getSettings()` are present at runtime but not in the 0.3.358 typings: observational
+      // test evidence only, never used by the adapter.
+      const init = (await q.initializationResult()) as unknown as Record<string, unknown>;
+      expect(init.settings_applied).toBe(true);
+      expect(init.current_permission_mode).toBe('default');
+      const args = plans[0]?.args ?? [];
+      expect(args).toContain('--initialize-fields=settings');
+      expect(args).not.toContain('--settings');
+      expect(args.join(' ')).not.toContain('"sandbox"');
+      // The policy layer (managedSettings, no secret) stays on the command line.
+      expect(args).toContain('--managed-settings');
+      const settings = (await (q as unknown as { getSettings(): Promise<unknown> }).getSettings()) as {
+        effective: { permissions?: unknown; sandbox?: Record<string, unknown> };
+        sources: { source: string; settings: Record<string, unknown> }[];
+      };
+      expect(settings.effective.permissions).toMatchObject({ disableBypassPermissionsMode: 'disable' });
+      expect(settings.effective.sandbox).toMatchObject({
+        enabled: true,
+        failIfUnavailable: true,
+        autoAllowBashIfSandboxed: false,
+        allowUnsandboxedCommands: false,
+      });
+      const flag = settings.sources.find((s) => s.source === 'flagSettings')?.settings;
+      expect(flag?.permissions).toEqual({ disableBypassPermissionsMode: 'disable' });
+      expect(flag?.sandbox).toMatchObject(JSON.parse(JSON.stringify(sandbox)) as Record<string, unknown>);
+      expect(settings.sources.find((s) => s.source === 'policySettings')?.settings).toEqual({
+        permissions: { disableBypassPermissionsMode: 'disable' },
+      });
+      // Neither the hostile repo settings nor any other file layer loaded.
+      expect(settings.sources.map((s) => s.source).sort()).toEqual(['flagSettings', 'policySettings']);
+      await expect(q.setPermissionMode('bypassPermissions')).rejects.toThrow(/disabled/);
+      expect(warnings).not.toContain('CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED');
+    } finally {
+      process.off('warning', onWarning);
+      q.close();
+      never.end();
+    }
   });
 
   it('spawn(): the CLI starts confined through our hook, secrets via env only; cleanup reaps the tree', async () => {

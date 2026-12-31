@@ -98,8 +98,9 @@ const ALLOWED_TOOLS = ASSISTANT_TOOL_NAMES.map((n) => `${TOOL_PREFIX}${n}`);
  *  - `tools: []` — no built-in tool at all (no Bash, Read, Write, WebFetch, WebSearch, Task, …);
  *  - the only tools are the platform's, served by the in-process MCP server `remyral` (no port, no process);
  *  - `strictMcpConfig`, no plugins, `settingSources: []` (no user/project settings, CLAUDE.md, skills or
- *    hooks), bypass mode disabled in the flag and policy layers, `dontAsk` with the platform tools
- *    pre-approved (anything else is denied without prompting), `verbatimPrompts`;
+ *    hooks), bypass mode disabled in the flag and policy layers (the flag layer over stdin,
+ *    `settingsDelivery: 'initialize'`), `dontAsk` with the platform tools pre-approved (anything else is
+ *    denied without prompting), `verbatimPrompts`;
  *  - `persistSession: false` — no transcript files (the master keeps the conversation);
  *  - our own system prompt replaces Claude Code's (the assistant is not a coding agent).
  */
@@ -121,6 +122,7 @@ export function buildAssistantOptions(input: {
     settingSources: [],
     settings: hardenedSettings(),
     managedSettings: hardenedSettings(),
+    settingsDelivery: 'initialize',
     permissionMode: 'dontAsk',
     allowDangerouslySkipPermissions: false,
     tools: [],

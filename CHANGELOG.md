@@ -6,6 +6,14 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Changed
+
+- Claude Code jobs and the assistant pass the hardened settings and the runtime sandbox to the CLI over stdin
+  (Agent SDK `settingsDelivery: 'initialize'`) instead of a `--settings` argument, so they are no longer readable from
+  the process list and the SDK's `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` warning is gone. The settings in force are
+  unchanged, and the SDK sends no prompt until the CLI confirms them. Works with the current pin (2.1.358) and the
+  previous one (2.1.335); older SDKs ignore the option and keep `--settings`.
+
 ## [0.12.2] - 2026-12-31
 
 ### Changed

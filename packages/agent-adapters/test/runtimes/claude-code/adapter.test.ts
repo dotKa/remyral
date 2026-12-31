@@ -144,6 +144,8 @@ describePosix('claude-code adapter: SDK options are explicit and hardened (ADR-0
     expect(o.permissionPrompts).toBe('host');
     expect(o.settings).toEqual({ permissions: { disableBypassPermissionsMode: 'disable' } });
     expect(o.managedSettings).toEqual({ permissions: { disableBypassPermissionsMode: 'disable' } });
+    // Inline settings (and sandbox) go over stdin, never on the CLI's command line.
+    expect(o.settingsDelivery).toBe('initialize');
     expect(o.strictMcpConfig).toBe(true);
     expect(o.mcpServers).toEqual({});
     // p14-codex-mcp-isolation: no plugins of the worker user (settingSources [] also keeps enabledPlugins and hooks out).
@@ -192,6 +194,7 @@ describePosix('claude-code adapter: SDK options are explicit and hardened (ADR-0
     expect(o?.settings).toEqual({ permissions: {} });
     expect(o?.managedSettings).toEqual({ permissions: {} });
     // Everything else stays hardened.
+    expect(o?.settingsDelivery).toBe('initialize');
     expect(o?.settingSources).toEqual([]);
     expect(o?.strictMcpConfig).toBe(true);
     expect(o?.permissionPrompts).toBe('host');
