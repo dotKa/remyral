@@ -6,6 +6,11 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Security
+
+- ws 8.23.1 → 8.23.4 in the master and the worker (GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234,
+  GHSA-w7p6-25gg-jppr; high, denial of service while parsing WebSocket frames).
+
 ## [0.12.0] - 2026-12-30
 
 ### Added

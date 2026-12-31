@@ -246,7 +246,7 @@ fetched from their publishers at run time and are not listed here either.
 - util-deprecate@1.0.2
 - vary@1.1.2
 - w3c-keyname@2.2.8
-- ws@8.23.1
+- ws@8.23.4
 - xtend@4.0.2
 - zod@4.6.7
 - zustand@4.5.7
