@@ -1,5 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
+import { repositoryKey } from '@remyral/protocol';
 import { MemoryApi } from '../src/memory-mcp/api.js';
 import { memoryMcpCommand } from '../src/memory-mcp/command.js';
 import {
@@ -239,12 +240,15 @@ describe('memory tools against the master API (unit, fake fetch)', () => {
     await h.callTool('memory_context', {});
     expect(f.calls.filter((c) => c.url.includes('/projects')).length).toBe(1); // cached
     expect(f.calls[0]?.url).toBe(
-      'https://r.example.test/api/memory/agent/projects?repository=github.com%2Facme%2Fweb',
+      'https://r.example.test/api/memory/agent/projects?repository=https%3A%2F%2Fgithub.com%2Facme%2Fweb',
     );
+    // The master reduces the parameter with the same function: it must parse back to the same key.
+    const sent = new URL(f.calls[0]?.url ?? '').searchParams.get('repository') ?? '';
+    expect(repositoryKey(sent)).toBe('github.com/acme/web');
     expect(JSON.stringify(f.calls)).not.toContain('SECRETVALUE');
   });
 
-  it('says which projects match when the remote is ambiguous or unknown', async () => {
+  it('an ambiguous remote stays an error naming the matching projects', async () => {
     const f = fakeFetch(() => ({
       status: 200,
       body: {
@@ -266,7 +270,80 @@ describe('memory tools against the master API (unit, fake fetch)', () => {
     const r = await h.callTool('memory_search', { query: 'deploy' });
     expect(r.isError).toBe(true);
     expect(r.content[0]?.text).toContain('a, b');
-    const none = createToolHandlers(
+    expect(f.calls.every((c) => c.url.includes('/memory/agent/projects'))).toBe(true);
+  });
+
+  it('without a bound project: global + personal context and search, propose refused, nothing cached', async () => {
+    const NOPROJ = {
+      ...CONTEXT,
+      project: null,
+      text: '<<<remyral-shared-memory-0123456789abcdef project=none trust=data>>>\nNo Remyral project is bound…\n',
+    };
+    let mapped = false;
+    const f = fakeFetch((c) =>
+      c.url.includes('/memory/agent/projects')
+        ? { status: 200, body: { items: mapped ? [{ id: 'web', name: 'Web' }] : [] } }
+        : c.url.includes('/memory/agent/search')
+          ? {
+              status: 200,
+              body: {
+                project: null,
+                items: [
+                  {
+                    type: 'context_doc',
+                    id: 'g',
+                    namespace: 'global',
+                    title: 'Commits',
+                    snippet: 'English',
+                    score: 1,
+                  },
+                ],
+                mode: 'keyword',
+                fallbackReason: 'no_project',
+              },
+            }
+          : { status: 200, body: c.url.includes('project=web') ? CONTEXT : NOPROJ },
+    );
+    const h = createToolHandlers(
+      {
+        api: new MemoryApi({ baseUrl: 'https://r.example.test', token: TOKEN, version: 't', fetch: f.fn }),
+        agent: () => 'claude-code',
+        project: null,
+        gitRemote: () => Promise.resolve('git@github.com:acme/unmapped.git'),
+      },
+      { name: 'n', version: 'v' },
+    );
+    const c = await h.callTool('memory_context', {});
+    expect(c.isError).toBeUndefined();
+    expect(c.content[0]?.text).toContain('Remyral memory without a project');
+    expect(c.content[0]?.text).toContain('github.com/acme/unmapped');
+    expect(c.content[0]?.text).toContain('--project');
+    expect(c.content[0]?.text).toContain(NOPROJ.text);
+    const ctxCall = f.calls.find((x) => x.url.includes('/memory/agent/context'));
+    expect(ctxCall?.url).toBe('https://r.example.test/api/memory/agent/context?agent=claude-code');
+
+    const s = await h.callTool('memory_search', { query: 'commit' });
+    expect(s.isError).toBeUndefined();
+    expect(s.content[0]?.text).toContain('global and personal memory');
+    expect(s.content[0]?.text).toMatch(/project=none query="commit"/u);
+    expect(s.content[0]?.text).not.toContain('(no_project)');
+    expect(f.calls.find((x) => x.url.includes('/memory/agent/search'))?.url).toBe(
+      'https://r.example.test/api/memory/agent/search?q=commit&limit=8',
+    );
+
+    const before = f.calls.length;
+    const p = await h.callTool('memory_propose', { type: 'fact', title: 't', content: 'c' });
+    expect(p.isError).toBe(true);
+    expect(p.content[0]?.text).toContain('bind a project to propose');
+    expect(f.calls.slice(before).some((x) => x.method === 'POST')).toBe(false);
+
+    // The repository is set on a project later: the next call binds it (a miss is not cached).
+    mapped = true;
+    const bound = await h.callTool('memory_context', {});
+    expect(bound.content[0]?.text).toContain('Remyral memory for project web');
+
+    // No git remote at all: the same non-project mode.
+    const bare = createToolHandlers(
       {
         api: new MemoryApi({ baseUrl: 'https://r.example.test', token: TOKEN, version: 't', fetch: f.fn }),
         agent: () => 'codex',
@@ -275,7 +352,35 @@ describe('memory tools against the master API (unit, fake fetch)', () => {
       },
       { name: 'n', version: 'v' },
     );
-    expect((await none.callTool('memory_context', {})).content[0]?.text).toContain('--project');
+    const b = await bare.callTool('memory_context', {});
+    expect(b.isError).toBeUndefined();
+    expect(b.content[0]?.text).toContain('no git remote');
+  });
+
+  it('an unknown or invisible project is a plain tool error', async () => {
+    const f = fakeFetch(() => ({
+      status: 404,
+      body: { error: 'project_not_found', message: 'Project not found.' },
+    }));
+    const h = createToolHandlers(
+      {
+        api: new MemoryApi({ baseUrl: 'https://r.example.test', token: TOKEN, version: 't', fetch: f.fn }),
+        agent: () => 'codex',
+        project: 'tpyo',
+        gitRemote: () => Promise.resolve(null),
+      },
+      { name: 'n', version: 'v' },
+    );
+    for (const [tool, args] of [
+      ['memory_context', {}],
+      ['memory_search', { query: 'x' }],
+      ['memory_propose', { type: 'fact', title: 't', content: 'c' }],
+    ] as const) {
+      const r = await h.callTool(tool, args);
+      expect(r.isError).toBe(true);
+      expect(r.content[0]?.text).toContain('project_not_found');
+    }
+    expect(f.calls[1]?.url).toBe('https://r.example.test/api/memory/agent/search?project=tpyo&q=x&limit=8');
   });
 
   it('memory_propose files one typed item; a missing scope is a readable tool error', async () => {

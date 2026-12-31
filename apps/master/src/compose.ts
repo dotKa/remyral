@@ -4997,7 +4997,7 @@ export async function createMasterApp(deps: MasterDeps): Promise<FastifyInstance
       // p10-semantic-memory: the Memory suggestions inbox, opt-in, backfill, "Summarise with an agent" prompt.
       memorySuggestionRoutes(memorySuggestions, deps.pool, clock),
       // p23-shared-agent-memory (ADR-0070): `remyral-worker memory-mcp` — context, project lookup, external proposals.
-      memoryAgentRoutes({ context, suggestions: memorySuggestions, db: deps.pool, audit }),
+      memoryAgentRoutes({ context, search, suggestions: memorySuggestions, db: deps.pool, audit }),
       // p17-embeddings: similar jobs, solved failures, "a similar record exists", the context setting.
       relatedRoutes({ db: deps.pool, related: () => relatedWork }),
       // p11-memory-layers: typed records, decision history, conflicts, personal rules, what a job received.

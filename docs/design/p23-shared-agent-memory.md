@@ -23,8 +23,8 @@ remyral-worker memory-mcp            (signed worker bundle; NOT the worker daemo
    │  HTTPS, Authorization: Bearer ryl_pat_…  (the person's API token)
    ▼
 master  GET  /api/memory/agent/projects?repository=<host/path>     projects.read            scope read
-        GET  /api/memory/agent/context?project=&agent=            context.bundle (oper.+)   scope read (+ memory:personal)
-        GET  /api/context/search?project=&q=&type=context_doc&fallback=keyword             scope read
+        GET  /api/memory/agent/context?[project=]&agent=          context.bundle (oper.+)   scope read (+ memory:personal)
+        GET  /api/memory/agent/search?[project=]&q=&limit=        context.search (viewer+)  scope read (+ memory:personal)
         POST /api/memory/agent/proposals                          memory.suggestions.propose scope memory:propose
 ```
 
@@ -50,8 +50,8 @@ runs with `node remyral-worker.mjs memory-mcp` without installing the service. N
   a network failure says only "could not be reached" / "timed out" (never the request).
 - `tools.ts` — `memory_context`, `memory_search`, `memory_propose` (strict input schemas, `additionalProperties: false`).
   The project is the argument, else `--project`, else the git remote `origin` of the working directory (`git remote
-  get-url origin`, no shell, 5 s) reduced to `host/path` by `repositoryKey` and looked up once per process; ambiguous
-  or unknown → a tool error naming the choices.
+  get-url origin`, no shell, 5 s) reduced to `host/path` by `repositoryKey` and looked up (a match is cached per
+  process); ambiguous → a tool error naming the choices; no remote or no visible match → no-project mode (§10).
 
 ## 3. What the agent reads (`memory_context`)
 
@@ -157,3 +157,41 @@ ignores the data note can still act on memory text; it is the person's own agent
   `apps/master/test/unit/api-tokens.test.ts` (scopes), `apps/web/test/p23-shared-agent-memory.test.tsx`.
 - Integration (dev stack): `apps/master/test/integration/memory-agent.test.ts`, `rbac-matrix.test.ts` (new action and
   route).
+
+## 10. Amendment 2026-12-31 — no-project mode ("tek hafıza") and unknown projects (ADR-0070 amendment)
+
+Owner decision: one memory for all local AI work, also in folders that no Remyral project maps.
+
+- **Context without a project.** `GET /memory/agent/context?agent=` (no `project`) → `ContextStore.agentBundle(user,
+  { project: null, … })` → `resolveNonProject`: the SQL selects only `namespace = 'global' AND project_scope = 'all'`
+  and (with a session or `memory:personal`) `namespace = 'user:<caller>'`; resolved by the unchanged `resolveBundle`
+  for a nominal project id (`remyral.no-project`, never used to select anything) and the same runtime rules; the store
+  then drops any `project:` item and any personal item outside the caller's namespace (defence in depth). Read roles:
+  the account role for global items, owner for one's own personal items. Rendering: `renderExternalContext(bundle,
+  { noProject: true })` — the same inner `renderBundle` text; the outer header says `project=none`, is preceded by
+  `EXTERNAL_NO_PROJECT_NOTE` (no project bound; only platform policy, global and personal rules; how to bind: the
+  project's repository in the console or `--project`) and followed by `EXTERNAL_NO_PROJECT_PROPOSAL_NOTE` instead of
+  the proposal note. Response `project: null`; audit `memory.agent.context` with target `user:<id>`, `project: null`.
+  Authorization: `context.bundle` without a resource — only the account role (operator+) and the token scope `read`;
+  no project role is needed and none is granted.
+- **Search.** `GET /memory/agent/search` (`context.search`, viewer+, scope `read`): with `project`, the project search
+  of `GET /context/search` (documents only, keyword fallback); without, `SearchService.keywordNonProject` — keywords
+  over live global (`all`) and own personal records, read-role filtered, secret-looking snippets dropped, nothing sent
+  to an embedding provider (`mode: keyword`, `fallbackReason: no_project`). `GET /context/search` is unchanged.
+- **Proposals: project-only (conservative).** A personal suggestion target would need `memory_suggestions.project`
+  nullable (or a `user:` target), a new inbox only the token owner can see and decide, and accept-into-`user:<id>`
+  logic; the console has only per-project inboxes today. So no migration: without a bound project `memory_propose`
+  returns "Not filed: bind a project to propose (…)" and sends nothing. Gap noted for a later decision (personal
+  inbox; personal proposals would require `memory:propose` and `memory:personal`).
+- **Unknown project.** An explicit `project` that does not exist or is not visible → `404 project_not_found`
+  (`ProjectNotFoundError`; authz `notFound` for invisible, an existence check in the handler for missing — owners and
+  admins see every id) on context, search and proposals. The MCP tool says "Remyral has no such project that you can
+  see (project_not_found) …".
+- **Compatibility.** Worker 1.2.33 needs control plane 0.12.1 (new search route, optional `project`); worker 1.2.32
+  keeps working against 0.12.1.
+- **Security review delta.** Cross-project leakage: no project namespace is selected, and `project:` items are
+  filtered again; global items granted to listed projects only are excluded (they are project memory). Personal
+  leakage: unchanged rules (session or `memory:personal`, own namespace only, re-filtered). Existence oracle: missing
+  and invisible projects give the same 404 body. Tests: §9 plus the amendment cases in
+  `apps/master/test/integration/memory-agent.test.ts`, `apps/master/test/unit/memory-agent.test.ts`,
+  `apps/worker/test/memory-mcp.test.ts`, `packages/memory/test/external-context.test.ts`.

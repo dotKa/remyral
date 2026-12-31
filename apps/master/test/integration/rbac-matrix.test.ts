@@ -382,6 +382,7 @@ const QUERY_BOUND: Record<string, string> = {
   '/memory-records/untyped': `?project=${PROJECT}`,
   // p23-shared-agent-memory.
   '/memory/agent/context': `?project=${PROJECT}&agent=codex`,
+  '/memory/agent/search': `?project=${PROJECT}&q=deploy`,
   // p6-outputs.
   '/outputs': `?project=${PROJECT}`,
   '/outputs/thread': `?project=${PROJECT}&key=site:pages:matrix:preview`,

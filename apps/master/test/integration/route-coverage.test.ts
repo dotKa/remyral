@@ -460,6 +460,7 @@ describeIntegration('route authentication coverage (integration)', () => {
         // p23-shared-agent-memory.
         'GET /memory/agent/projects',
         'GET /memory/agent/context',
+        'GET /memory/agent/search',
         'POST /memory/agent/proposals',
         // p10-semantic-defaults-chat.
         'GET /context/defaults',
