@@ -1,11 +1,11 @@
 /**
- * The Pi ops chat assistant engine against the REAL pinned Pi 1.8.0 (no credentials, no network, no model):
+ * The Pi ops chat assistant engine against the REAL pinned Pi 1.12.0 (no credentials, no network, no model):
  * a scripted faux provider (fixtures/pi/faux-assistant-provider.mjs, loaded as an operator extension) plays the
  * model, so tool declaration, the bridge extension, the extension-UI relay, streaming, follow-up turns and abort
  * are the real runtime's.
  *
  * Opt-in: set REMYRAL_PI_BIN to the pinned executable (e.g. the `pi` launcher of
- * `npm install --prefix <dir> --ignore-scripts @earendil-works/pi-coding-agent@1.8.0`).
+ * `npm install --prefix <dir> --ignore-scripts @earendil-works/pi-coding-agent@1.12.0`).
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -68,7 +68,7 @@ const run = (s: Awaited<ReturnType<PiAssistantEngine['start']>>, message: string
     .then((r) => ({ ...r, streamed: deltas.join('') }));
 };
 
-describe.skipIf(!enabled)('pi 1.8.0 real binary: ops chat assistant engine', { timeout: 180_000 }, () => {
+describe.skipIf(!enabled)('pi 1.12.0 real binary: ops chat assistant engine', { timeout: 180_000 }, () => {
   it('is ready with the pinned binary', async () => {
     expect(await engine().ready()).toEqual({ ready: true });
   });

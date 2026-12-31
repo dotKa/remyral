@@ -5,11 +5,10 @@
   "license": "Apache-2.0",
   "description": "Locked install of the pi runtime pin for the container image (p7-supply-chain). Regenerate: docs/security/dependency-policy.md §4.",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.8.0"
+    "@earendil-works/pi-coding-agent": "1.12.0"
   },
-  "//overrides": "minimatch 11.0.30: GHSA-3924-r96c-gp9w (low) and GHSA-p9q2-3w37-w9wr (moderate, fixed in 11.0.25); pi 1.8.0 pins minimatch 11.0.9 exactly, no newer pi. semver 7.8.6: GHSA-rfgr-cjwv-66j6 (moderate; pi 1.8.0 pins semver 7.8.5 exactly, no pi release up to 1.10.0 depends on >= 7.8.6). Remove each when a pi release depends on the fixed version. docs/security/dependency-policy.md §4.",
+  "//overrides": "minimatch 11.0.30: GHSA-3924-r96c-gp9w (low) and GHSA-p9q2-3w37-w9wr (moderate, fixed in 11.0.25); pi 1.12.0 pins minimatch 11.0.13 exactly, no newer pi. Remove when a pi release depends on the fixed version. docs/security/dependency-policy.md §4.",
   "overrides": {
-    "minimatch": "11.0.30",
-    "semver": "7.8.6"
+    "minimatch": "11.0.30"
   }
 }

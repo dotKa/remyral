@@ -15,6 +15,30 @@ Evidence labels:
 
 ## 1. Pinned versions
 
+**Pin moved 2026-12-31: `@openai/codex@0.180.0`** (released 2026-12-23, the newest release, older than the 24 h
+minimum release age). Release notes `rust-v0.174.0` … `rust-v0.180.0` read (0.174.0, 0.175.0, 0.176.0–0.176.1,
+0.177.0–0.177.1, 0.177.3–0.177.4, 0.178.0, 0.179.0, 0.180.0). Relevant to the adapter:
+- `-c` / `--config` is deprecated and limited to legacy keys (0.175.0), but `app-server` skips that check: every job
+  and assistant override still starts under `--strict-config` and shows up in `config/read` (VL).
+- The default approval reviewer moved to `auto_review` (0.175.0), back to `user` (0.176.0) and to `auto_review` for
+  eligible `workspace-write` sessions on the OpenAI endpoint (0.180.0; seen locally with the default provider). The
+  adapter sends `approvalsReviewer: "user"` on `thread/start`, `thread/resume` and `turn/start` and refuses a thread
+  that answers anything else, so approvals still reach the human reviewer.
+- A retry outside the sandbox needs its own approval, with its own `approvalId` on the same `itemId` (0.179.0): the
+  adapter answers per request.
+- The bundled default model is `gpt-6.3-astra` (0.177.3).
+The vendored app-server types were regenerated from the 0.180.0 binary (190 → 195 files, none removed or renamed). In
+the adapter's import set, all additive: required nullable `AgentMessage.fileEnvironment`, `Turn.clientTurnId`,
+`AgentMessageModeration.promptWellbeingResults`, `SpendControlLimitSnapshot.unit`; optional `kind` / `isSteer` on
+function-call outputs, `ImageGenerationItem.imageMetadata`, `DynamicToolCallParams.supportedResultFormat`,
+`GetAccountRateLimitsParams.threadId`, `ThreadResumeResponse.itemsRevision`; a `gatewaySpendLimitExceeded` error code
+and new plan types. The adapter's zod schemas are loose and did not change; only the fake app-servers gained
+`clientTurnId` and `fileEnvironment`. Per-thread MCP isolation is unchanged. The fake app-server contract suite (23)
+and the real-binary suites (smoke incl. protocol drift check 3, apikey-real 2, assistant-real 5, subtasks-real 3,
+user-config-real 2; mock Responses API, no model) passed on darwin-arm64 against `npm ci` of the committed lock. Live
+suites not run (no credentials), capabilities stay `unverified`. The 0.173.0 lock is kept under
+`infra/worker/runtimes/codex/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-12-04: `@openai/codex@0.173.0`** (released 2026-12-02; 0.174.0 of 2026-12-04 was younger than the
 24 h minimum release age and is left for the next bump). Release notes `rust-v0.165.0` … `rust-v0.173.0` read
 (0.165.0, 0.166.0, 0.167.0–0.167.2, 0.168.0, 0.169.0–0.169.1, 0.170.0–0.173.0). Relevant to the adapter:

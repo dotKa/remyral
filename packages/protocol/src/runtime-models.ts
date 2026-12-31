@@ -33,7 +33,7 @@ export function modelIdIssue(id: string): 'empty' | 'too_long' | 'invalid' | nul
 }
 
 /** Bumped whenever {@link BUILTIN_RUNTIME_MODEL_CATALOG} changes (date + counter). */
-export const RUNTIME_MODEL_CATALOG_VERSION = '2026.10.23-1';
+export const RUNTIME_MODEL_CATALOG_VERSION = '2026.12.31-1';
 
 /** How a login reaches the model provider (subscription login vs. API key): availability may differ. */
 export const ModelAccess = z.enum(['subscription', 'api-key']);
@@ -68,11 +68,13 @@ export type RuntimeModelCatalog = z.infer<typeof RuntimeModelCatalog>;
 const BOTH: ModelAccess[] = ['subscription', 'api-key'];
 
 /**
- * The maintained catalog. Sources (verified 2026-10-23): Claude Code model aliases and ids from
- * code.claude.com/docs/en/model-config (`--model` takes an alias or a full model name; `[1m]` suffixes are left out:
- * the model id rule has no brackets and the current models run 1M natively); Codex from `codex debug models --bundled`
- * (codex-cli 0.163.0, models with visibility `list`); Pi / OpenCode take `provider/model` (`pi --list-models`,
- * `opencode models`), listed here for the Anthropic and OpenAI providers only — the machine lists name the rest.
+ * The maintained catalog. Sources (verified 2026-12-31): Claude Code model aliases and ids from
+ * code.claude.com/docs/en/model-config and platform.claude.com/docs/en/about-claude/models/overview (`--model` takes an
+ * alias or a full model name; `[1m]` suffixes are left out: the model id rule has no brackets and the current models
+ * run 1M natively); alias targets as the pinned CLI 2.1.358 resolves them on the Anthropic API (Opus / Sonnet 5.6 need
+ * CLI 2.1.354+); Codex from `codex debug models --bundled` (codex-cli 0.180.0, models with visibility `list`, in its
+ * priority order); Pi / OpenCode take `provider/model` (`pi --list-models` of Pi 1.12.0, `opencode models`), listed
+ * here for the Anthropic and OpenAI providers only — the machine lists name the rest.
  */
 export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
   version: RUNTIME_MODEL_CATALOG_VERSION,
@@ -82,7 +84,7 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
         id: 'fable',
         displayName: 'Fable',
         kind: 'alias',
-        resolvesTo: 'claude-fable-5-1',
+        resolvesTo: 'claude-fable-5-2',
         provider: 'anthropic',
         notes: 'For the longest, hardest tasks; never the account default, chosen explicitly.',
         access: BOTH,
@@ -91,7 +93,7 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
         id: 'opus',
         displayName: 'Opus',
         kind: 'alias',
-        resolvesTo: 'claude-opus-5-5',
+        resolvesTo: 'claude-opus-5-6',
         provider: 'anthropic',
         access: BOTH,
       },
@@ -99,7 +101,7 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
         id: 'sonnet',
         displayName: 'Sonnet',
         kind: 'alias',
-        resolvesTo: 'claude-sonnet-5-5',
+        resolvesTo: 'claude-sonnet-5-6',
         provider: 'anthropic',
         access: BOTH,
       },
@@ -113,8 +115,9 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
       },
       {
         id: 'best',
-        displayName: 'Best (Fable, else Opus)',
+        displayName: 'Best (same as Opus)',
         kind: 'alias',
+        resolvesTo: 'claude-opus-5-6',
         provider: 'anthropic',
         access: BOTH,
       },
@@ -123,6 +126,14 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
         displayName: 'Opus plan (Opus plans, Sonnet executes)',
         kind: 'alias',
         provider: 'anthropic',
+        access: BOTH,
+      },
+      {
+        id: 'claude-fable-5-2',
+        displayName: 'Claude Fable 5.2',
+        kind: 'model',
+        provider: 'anthropic',
+        contextWindow: 1_000_000,
         access: BOTH,
       },
       {
@@ -142,8 +153,24 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
         access: BOTH,
       },
       {
+        id: 'claude-opus-5-6',
+        displayName: 'Claude Opus 5.6',
+        kind: 'model',
+        provider: 'anthropic',
+        contextWindow: 1_000_000,
+        access: BOTH,
+      },
+      {
         id: 'claude-opus-5-5',
         displayName: 'Claude Opus 5.5',
+        kind: 'model',
+        provider: 'anthropic',
+        contextWindow: 1_000_000,
+        access: BOTH,
+      },
+      {
+        id: 'claude-sonnet-5-6',
+        displayName: 'Claude Sonnet 5.6',
         kind: 'model',
         provider: 'anthropic',
         contextWindow: 1_000_000,
@@ -204,15 +231,43 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
     ],
     codex: [
       {
-        id: 'gpt-6-astra',
-        displayName: 'GPT-6-Astra',
+        id: 'gpt-6.3-astra',
+        displayName: 'GPT-6.3-Astra',
         kind: 'model',
         provider: 'openai',
         contextWindow: 272_000,
       },
       {
+        id: 'gpt-6.2-sol',
+        displayName: 'GPT-6.2-Sol',
+        kind: 'model',
+        provider: 'openai',
+        contextWindow: 500_000,
+      },
+      {
+        id: 'gpt-6.2-astra',
+        displayName: 'GPT-6.2-Astra',
+        kind: 'model',
+        provider: 'openai',
+        contextWindow: 272_000,
+      },
+      {
+        id: 'gpt-6.1-terra',
+        displayName: 'GPT-6.1 Terra',
+        kind: 'model',
+        provider: 'openai',
+        contextWindow: 500_000,
+      },
+      {
         id: 'gpt-6.1-sol',
         displayName: 'GPT-6.1-Sol',
+        kind: 'model',
+        provider: 'openai',
+        contextWindow: 500_000,
+      },
+      {
+        id: 'gpt-6-astra',
+        displayName: 'GPT-6-Astra',
         kind: 'model',
         provider: 'openai',
         contextWindow: 272_000,
@@ -256,11 +311,25 @@ export const BUILTIN_RUNTIME_MODEL_CATALOG: RuntimeModelCatalog = {
     ],
     pi: [
       {
+        id: 'anthropic/claude-opus-5-6',
+        displayName: 'Claude Opus 5.6 (Anthropic)',
+        kind: 'model',
+        provider: 'anthropic',
+        notes: 'Pi runs models of providers with a configured API key only.',
+        access: ['api-key'],
+      },
+      {
+        id: 'anthropic/claude-sonnet-5-6',
+        displayName: 'Claude Sonnet 5.6 (Anthropic)',
+        kind: 'model',
+        provider: 'anthropic',
+        access: ['api-key'],
+      },
+      {
         id: 'anthropic/claude-opus-5-5',
         displayName: 'Claude Opus 5.5 (Anthropic)',
         kind: 'model',
         provider: 'anthropic',
-        notes: 'Pi runs models of providers with a configured API key only.',
         access: ['api-key'],
       },
       {

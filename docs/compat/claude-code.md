@@ -19,6 +19,35 @@
 
 ## 1. Pinned versions
 
+**Pin moved 2026-12-31: `@anthropic-ai/claude-agent-sdk@0.3.358` (`claudeCodeVersion` 2.1.358).** 0.3.358 was
+published 2026-12-24 and is the newest release (older than the 24 h minimum release age);
+`@anthropic-ai/claude-code@2.1.358` is the matching standalone CLI recorded in `runtime-checksums.json`. The image lock
+was regenerated from the 0.3.335 lock, so only the SDK and its eight platform packages move. The SDK CHANGELOG
+0.3.336–0.3.358 and the CLI CHANGELOG 2.1.336–2.1.358 were read. No export of `sdk.d.ts` was removed (20 added),
+`agentSdkTypes.d.ts` is unchanged, and every type the adapter imports only gained optional fields or wider unions
+(`TerminalReason`, `PermissionDecisionClassification`). Breaking changes and how they meet the adapter:
+- 0.3.347 / CLI 2.1.347: read-only Bash commands containing `$`, brackets, comments, assignments, newlines or
+  non-ASCII letters now go to `canUseTool`, and `dontAsk` denies them. Behaviour only: `default`-policy jobs see more
+  approval requests; `deny-sensitive` (`dontAsk`) jobs and the assistant are refused e.g. `echo $X`.
+- 0.3.345: leaving `settingsDelivery` unset is deprecated when the app starts its own CLI
+  (`pathToClaudeCodeExecutable` / `spawnClaudeCodeProcess`). The adapter does not set it yet, so the SDK prints one
+  `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` warning per process and the hardened inline settings stay on the CLI's argv
+  (as with 0.3.335). Moving to `settingsDelivery: 'initialize'` (CLI ≥ 2.1.327) is a follow-up.
+- 0.3.349 / CLI 2.1.347: with `CLAUDE_CONFIG_DIR` set, `~/.claude` instructions no longer load and sessions without
+  `'user'` in `settingSources` refuse messages from another config dir: matches the adapter's isolated config dirs.
+- 0.3.347: a custom spawner must end every stdout line with a newline: the confined spawner pipes the CLI's own output.
+- 0.3.340 `acceptEdits` no longer covers `mv`, 0.3.337 auto-mode unchecked actions end with `is_error`: neither mode is
+  used. 0.3.340 deprecates the MCP SDK v1 peer: `createSdkMcpServer({ name, tools })` / `tool()` keep their arguments.
+Model aliases on the Anthropic API (API key, probed against a local fake endpoint) move with the CLI:
+`opus` / `best` / `default` → `claude-opus-5-6` (was `claude-opus-5-5`), `sonnet` / `opusplan` (execution) →
+`claude-sonnet-5-6` (was `claude-sonnet-5-5`); `haiku` (`claude-haiku-5-5`) and `fable` (`claude-fable-5-2`) are
+unchanged. 2.1.358 falls back to the previous version when a request for the newest fails; Enterprise plans stay on the
+5.5 models until an admin enables 5.6 (CLI 2.1.354). The contract suite (fake SDK typed by the installed 0.3.358, 23
+tests), the real bundled-CLI smoke (no login, 5) and `sdk-near-binary` (2) passed on darwin-arm64; `npm ci
+--ignore-scripts` of the committed image lock installs SDK 0.3.358 whose bundled binary reports `2.1.358 (Claude
+Code)`. The credentialed `live` / `resume-live` suites were not run (no credentials), so every capability stays
+`unverified`. The 0.3.335 lock is kept under `infra/worker/runtimes/claude-code/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-12-04: `@anthropic-ai/claude-agent-sdk@0.3.335` (`claudeCodeVersion` 2.1.335).** 0.3.335 was
 published 2026-12-02 (0.3.336 of 2026-12-03 was younger than the 24 h minimum release age when the lock was
 generated); `@anthropic-ai/claude-code@2.1.335` is the matching standalone CLI recorded in

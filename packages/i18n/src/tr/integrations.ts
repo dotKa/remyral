@@ -23,7 +23,7 @@ export default {
       provider: 'Sağlayıcı',
       providerPlaceholder: 'anthropic, openai, openrouter…',
       model: 'Model',
-      modelPlaceholder: 'örn. claude-sonnet-4-5',
+      modelPlaceholder: 'örn. claude-sonnet-5-6',
       runtimes: 'Runtime’lar',
       credential: 'Kimlik bilgisi',
       credNone: 'Yok',

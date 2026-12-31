@@ -38,7 +38,7 @@ type Json = Record<string, unknown>;
 
 const args = process.argv.slice(2);
 if (args.includes('--version')) {
-  process.stdout.write(`codex-cli ${process.env.FAKE_CODEX_VERSION ?? '0.173.0'}\n`);
+  process.stdout.write(`codex-cli ${process.env.FAKE_CODEX_VERSION ?? '0.180.0'}\n`);
   process.exit(0);
 }
 if (args[0] === 'login' && args[1] === 'status') {
@@ -96,6 +96,7 @@ function turn(id: string, status: Turn['status'], durationMs: number | null = nu
   return {
     id,
     rootTurnId: id,
+    clientTurnId: null,
     items: [],
     itemsView: 'notLoaded',
     status,
@@ -132,6 +133,7 @@ function agentMessage(id: string, text: string, turnId: string): void {
       id,
       text,
       phase: null,
+      fileEnvironment: null,
       memoryCitation: null,
       delivery: null,
       questions: null,

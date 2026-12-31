@@ -479,7 +479,7 @@ describe('Claude Code off-pin SDK: one version from CAPABILITIES to the evidence
     ...probe,
     runtime: 'claude-code',
     version: PROBE_VERSION,
-    pinnedVersion: '2.1.335',
+    pinnedVersion: '2.1.358',
     versionMatchesPin: false,
     capabilities: ccSet,
   };
@@ -493,7 +493,7 @@ describe('Claude Code off-pin SDK: one version from CAPABILITIES to the evidence
           installed: true,
           authenticated: 'yes',
           capabilities: {},
-          pinnedVersion: '2.1.335',
+          pinnedVersion: '2.1.358',
           pinStatus: 'mismatch',
         },
       ],

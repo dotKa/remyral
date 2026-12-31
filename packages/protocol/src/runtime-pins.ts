@@ -29,30 +29,30 @@ export interface RuntimePin {
 
 export const RUNTIME_PINS: Readonly<Record<RuntimeKind, RuntimePin>> = {
   'claude-code': {
-    // The adapter uses @anthropic-ai/claude-agent-sdk@0.3.335, which bundles CLI 2.1.335.
+    // The adapter uses @anthropic-ai/claude-agent-sdk@0.3.358, which bundles CLI 2.1.358.
     // A standalone `claude` on PATH is compared against that bundled CLI version.
-    version: '2.1.335',
-    install: 'npm: @anthropic-ai/claude-agent-sdk@0.3.335 (bundles Claude Code CLI 2.1.335)',
+    version: '2.1.358',
+    install: 'npm: @anthropic-ai/claude-agent-sdk@0.3.358 (bundles Claude Code CLI 2.1.358)',
     binary: 'claude',
     versionCommand: 'claude --version',
     package: '@anthropic-ai/claude-agent-sdk',
-    packageVersion: '0.3.335',
+    packageVersion: '0.3.358',
   },
   codex: {
-    version: '0.173.0',
-    install: 'npm: @openai/codex@0.173.0',
+    version: '0.180.0',
+    install: 'npm: @openai/codex@0.180.0',
     binary: 'codex',
     versionCommand: 'codex --version',
     package: '@openai/codex',
-    packageVersion: '0.173.0',
+    packageVersion: '0.180.0',
   },
   pi: {
-    version: '1.8.0',
-    install: 'npm: @earendil-works/pi-coding-agent@1.8.0',
+    version: '1.12.0',
+    install: 'npm: @earendil-works/pi-coding-agent@1.12.0',
     binary: 'pi',
     versionCommand: 'pi --version',
     package: '@earendil-works/pi-coding-agent',
-    packageVersion: '1.8.0',
+    packageVersion: '1.12.0',
   },
   opencode: {
     version: '1.19.6',
@@ -70,9 +70,9 @@ export const RUNTIME_PINS: Readonly<Record<RuntimeKind, RuntimePin>> = {
  * saved and becomes `follow`; any other version was a deliberate choice and becomes `hold`.
  */
 export const RELEASE_PIN_HISTORY: Readonly<Record<RuntimeKind, readonly string[]>> = {
-  'claude-code': ['2.1.296', '2.1.310', '2.1.335'],
-  codex: ['0.162.1', '0.164.0', '0.173.0'],
-  pi: ['1.1.0', '1.4.0', '1.6.0', '1.8.0'],
+  'claude-code': ['2.1.296', '2.1.310', '2.1.335', '2.1.358'],
+  codex: ['0.162.1', '0.164.0', '0.173.0', '0.180.0'],
+  pi: ['1.1.0', '1.4.0', '1.6.0', '1.8.0', '1.12.0'],
   opencode: ['1.19.0', '1.19.4', '1.19.6'],
 };
 

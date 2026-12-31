@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.180.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -7,8 +7,9 @@
 /**
  * Configures who approval requests are routed to for review. Examples
  * include sandbox escapes, blocked network access, MCP approval prompts, and
- * ARC escalations. Defaults to `user`. `auto_review` uses a carefully
- * prompted subagent to gather relevant context and apply a risk-based
- * decision framework before approving or denying the request.
+ * ARC escalations. Eligible OpenAI sessions default to `auto_review`. `user`
+ * requests manual review. `auto_review` uses a carefully prompted subagent
+ * to gather relevant context and apply a risk-based decision framework before
+ * approving or denying the request.
  */
 export type ApprovalsReviewer = 'user' | 'auto_review' | 'guardian_subagent';

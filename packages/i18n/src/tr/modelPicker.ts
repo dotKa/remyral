@@ -23,7 +23,7 @@ export default {
   customLabel: 'Özel model adı',
   customHint:
     'Listede olmayan bir model kimliği. Runtime bu adı kabul etmeli; tanımıyorsa iş başlarken hata verir.',
-  customPlaceholder: 'ör. claude-opus-5-5 ya da sağlayıcı/model',
+  customPlaceholder: 'ör. claude-opus-5-6 ya da sağlayıcı/model',
   customApply: 'Kullan',
   customBack: 'Listeye dön',
   customIssues: {

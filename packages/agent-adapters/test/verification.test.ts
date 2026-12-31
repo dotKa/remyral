@@ -104,7 +104,7 @@ const claudeScript: FakeTurnScript = (prompt, turn) =>
       ? basicTurn(prompt, turn)
       : approvalTurn(prompt, turn);
 
-const sdkInfo = () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root });
+const sdkInfo = () => ({ sdkVersion: '0.3.358', claudeCodeVersion: '2.1.358', packageDir: root });
 
 const RUNTIMES: Record<
   RuntimeKind,
@@ -319,9 +319,9 @@ describe('declared tables (the ceiling evidence may lift to)', () => {
       await import('../src/index.js');
     const key = { os: 'win32', arch: 'x64' } as const;
     const statics = {
-      'claude-code': claudeCodeCapabilities({ runtime: 'claude-code', version: '2.1.335', ...key }),
-      codex: codexCapabilities({ runtime: 'codex', version: '0.173.0', ...key }),
-      pi: piCapabilities('1.8.0', key.os, key.arch),
+      'claude-code': claudeCodeCapabilities({ runtime: 'claude-code', version: '2.1.358', ...key }),
+      codex: codexCapabilities({ runtime: 'codex', version: '0.180.0', ...key }),
+      pi: piCapabilities('1.12.0', key.os, key.arch),
       opencode: opencodeCapabilities('1.19.6', key.os, key.arch),
     };
     for (const runtime of ['claude-code', 'codex', 'pi', 'opencode'] as const) {
@@ -337,7 +337,7 @@ describe('declared tables (the ceiling evidence may lift to)', () => {
 
 describe('verified overlay (an attempt admitted on master-side evidence)', () => {
   const overlay = {
-    runtimeVersion: '1.8.0',
+    runtimeVersion: '1.12.0',
     os: 'win32',
     arch: 'x64',
     adapterVersion: adapterRevision('pi'),

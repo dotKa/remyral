@@ -71,7 +71,7 @@ configuration that uses it. The tab shows what each worker actually applied.
    policy's profiles; else the runtime's own default model.
 
 With 1 or 2 the master attaches the profile to the job: the model as the runtime expects it (Pi and OpenCode get
-`provider/model`, e.g. `anthropic/claude-opus-5-5`; a model that already contains `/` is kept) and the profile's
+`provider/model`, e.g. `anthropic/claude-opus-5-6`; a model that already contains `/` is kept) and the profile's
 credential, which replaces the runtime's configured auth for that job. Such jobs run only on workers that
 advertise `model-profile-v1`.
 

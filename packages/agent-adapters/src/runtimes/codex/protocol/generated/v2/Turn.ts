@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.180.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -13,6 +13,10 @@ export type Turn = {
    * Identifier for this turn. Codex-generated turn IDs are UUIDv7.
    */
   id: string;
+  /**
+   * Opaque identifier supplied by the caller when starting this turn, if any.
+   */
+  clientTurnId: string | null;
   /**
    * ID of the first turn in the chain of work that led to this turn.
    * Pass this as `rootTurnId` when starting work on behalf of this turn.

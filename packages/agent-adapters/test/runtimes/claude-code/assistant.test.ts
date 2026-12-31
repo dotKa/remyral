@@ -171,7 +171,7 @@ class FakeAssistantQuery implements ClaudeQueryLike {
   }
 
   initializationResult(): Promise<{ claude_code_version?: string }> {
-    return Promise.resolve({ claude_code_version: '2.1.335' });
+    return Promise.resolve({ claude_code_version: '2.1.358' });
   }
 
   interrupt(): Promise<unknown> {

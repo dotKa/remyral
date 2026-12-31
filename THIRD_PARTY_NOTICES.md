@@ -337,7 +337,7 @@ fetched from their publishers at run time and are not listed here either.
 
 ### Unknown (1)
 
-- @anthropic-ai/claude-agent-sdk@0.3.335
+- @anthropic-ai/claude-agent-sdk@0.3.358
 
 ### Unlicense (1)
 
