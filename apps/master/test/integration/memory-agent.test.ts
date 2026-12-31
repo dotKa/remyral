@@ -18,7 +18,7 @@ describeIntegration(
   { timeout: 180_000 },
   () => {
     const h = new Harness();
-    const users: Record<'op' | 'op2' | 'viewer', { id: string; client: Client }> = {} as never;
+    const users: Record<'op' | 'op2' | 'viewer' | 'admin', { id: string; client: Client }> = {} as never;
     const tokens: Record<'propose' | 'personal' | 'readOnly', { id: string; secret: string }> = {} as never;
 
     async function api(
@@ -42,15 +42,20 @@ describeIntegration(
         ['op', 'operator'],
         ['op2', 'operator'],
         ['viewer', 'viewer'],
+        ['admin', 'admin'],
       ] as const) {
         const name = `${key}.memagent`;
         const id = await h.createUser(name, PW, role);
-        await h.grant(id, [P], role);
+        if (role !== 'admin') await h.grant(id, [P], role);
         const { secret } = await enroll(h, name, PW);
         users[key] = { id, client: await fullLogin(h, name, PW, secret) };
       }
       await h.grant(users.op2.id, [OTHER], 'operator');
-      const record = async (key: 'op' | 'op2', body: Record<string, unknown>, path = '/memory-records') => {
+      const record = async (
+        key: 'op' | 'op2' | 'admin',
+        body: Record<string, unknown>,
+        path = '/memory-records',
+      ) => {
         const res = await users[key].client.req('POST', path, body);
         expect(res.statusCode, res.body).toBe(200);
       };
@@ -71,6 +76,26 @@ describeIntegration(
       });
       await record('op', { statement: 'Write commit messages in English.' }, '/memory-records/personal');
       await record('op2', { statement: 'Answer me in Turkish.' }, '/memory-records/personal');
+      // p23 amendment (2026-12-31): global memory — one rule for every project, one only granted to OTHER.
+      await record('admin', {
+        scope: 'global',
+        type: 'rule',
+        statement: 'Never force-push shared branches.',
+      });
+      await record('admin', {
+        scope: 'global',
+        type: 'rule',
+        statement: 'Listed only: use the OTHER commit style.',
+      });
+      await h.db.pool.query(
+        `WITH d AS (
+           UPDATE context_documents SET project_scope = 'listed'
+            WHERE id = (SELECT doc_id FROM memory_records WHERE statement = 'Listed only: use the OTHER commit style.')
+           RETURNING id)
+         INSERT INTO context_doc_grants (doc_id, project, granted_by, granted_at)
+         SELECT d.id, $1, $2, $3 FROM d`,
+        [OTHER, users.admin.id, h.clock.now()],
+      );
 
       const issue = async (key: 'op' | 'viewer', scopes: string[]) => {
         const res = await users[key].client.req('POST', '/me/api-tokens', {
@@ -190,6 +215,112 @@ describeIntegration(
       expect(
         (await api(tokens.readOnly.secret, 'GET', '/memory/agent/projects?repository=nope')).statusCode,
       ).toBe(400);
+    });
+
+    it('no project (tek hafıza): platform policy + global + own personal rules only, never a project item', async () => {
+      type Ctx = { project: string | null; text: string; personal: number; personalIncluded: boolean };
+      const mine = await api(tokens.personal.secret, 'GET', '/memory/agent/context?agent=claude-code');
+      expect(mine.statusCode, mine.body).toBe(200);
+      const a = mine.json<Ctx>();
+      expect(a.project).toBeNull();
+      expect(a.text).toMatch(/^<<<remyral-shared-memory-[0-9a-f]{16} project=none /u);
+      expect(a.text).toContain('No Remyral project is bound');
+      expect(a.text).toContain('--project');
+      expect(a.text).toContain('authority=platform-policy');
+      expect(a.text).toContain('Never force-push shared branches.');
+      expect(a.text).toContain('Write commit messages in English.');
+      expect(a.personalIncluded).toBe(true);
+      expect(a.personal).toBe(1);
+      // Never a project's item, never someone else's personal rule, never a global item granted to listed projects only.
+      expect(a.text).not.toContain('Run pnpm test before every commit.');
+      expect(a.text).not.toContain('#FF5A1F');
+      expect(a.text).not.toContain('Codex needs the sandbox network flag');
+      expect(a.text).not.toContain('Answer me in Turkish.');
+      expect(a.text).not.toContain('Listed only');
+      expect(a.text).not.toMatch(/namespace=project:/u);
+      expect(a.text).toContain('memory_propose needs a bound Remyral project');
+
+      // Without memory:personal: no personal rule.
+      const plain = (
+        await api(tokens.propose.secret, 'GET', '/memory/agent/context?agent=codex')
+      ).json<Ctx>();
+      expect(plain.personalIncluded).toBe(false);
+      expect(plain.text).toContain('Never force-push shared branches.');
+      expect(plain.text).not.toContain('Write commit messages in English.');
+
+      // op2 (another person) gets their own personal rule, not op's; an admin session gets no project item either.
+      const op2 = (await users.op2.client.req('GET', '/memory/agent/context?agent=codex')).json<Ctx>();
+      expect(op2.text).toContain('Answer me in Turkish.');
+      expect(op2.text).not.toContain('Write commit messages in English.');
+      const admin = (await users.admin.client.req('GET', '/memory/agent/context?agent=codex')).json<Ctx>();
+      expect(admin.text).toContain('Never force-push shared branches.');
+      expect(admin.text).not.toContain('Run pnpm test before every commit.');
+      expect(admin.text).not.toContain('Write commit messages in English.');
+
+      const { rows } = await h.db.pool.query<{ target: string; metadata: Record<string, unknown> }>(
+        "SELECT target, metadata FROM audit_events WHERE action = 'memory.agent.context' AND metadata->>'project' IS NULL ORDER BY id",
+      );
+      expect(rows[0]).toMatchObject({ target: `user:${users.op.id}`, metadata: { project: null } });
+    });
+
+    it('search: the project, or without one only global + own personal records', async () => {
+      type Search = { project: string | null; items: { namespace: string; snippet: string }[]; mode: string };
+      const none = await api(tokens.personal.secret, 'GET', '/memory/agent/search?q=commit');
+      expect(none.statusCode, none.body).toBe(200);
+      const n = none.json<Search & { fallbackReason: string | null }>();
+      expect(n).toMatchObject({ project: null, mode: 'keyword', fallbackReason: 'no_project' });
+      expect(n.items.map((i) => i.snippet)).toContain('Write commit messages in English.');
+      expect(n.items.every((i) => i.namespace === 'global' || i.namespace === `user:${users.op.id}`)).toBe(
+        true,
+      );
+      expect(JSON.stringify(n)).not.toContain('Run pnpm test before every commit.');
+      expect(JSON.stringify(n)).not.toContain('Listed only');
+      // Without memory:personal: no personal record.
+      const plain = (await api(tokens.propose.secret, 'GET', '/memory/agent/search?q=commit')).json<Search>();
+      expect(plain.items.some((i) => i.namespace.startsWith('user:'))).toBe(false);
+      const global = (
+        await api(tokens.propose.secret, 'GET', '/memory/agent/search?q=force-push')
+      ).json<Search>();
+      expect(global.items.map((i) => i.namespace)).toEqual(['global']);
+
+      const inP = await api(tokens.readOnly.secret, 'GET', `/memory/agent/search?project=${P}&q=pnpm%20test`);
+      expect(inP.statusCode, inP.body).toBe(200);
+      expect(inP.json<Search>().project).toBe(P);
+      expect(inP.json<Search>().items.some((i) => i.snippet.includes('Run pnpm test'))).toBe(true);
+    });
+
+    it('an unknown or invisible project is 404 project_not_found on context, search and proposals', async () => {
+      const notFound = (res: LightMyRequestResponse) => {
+        expect(res.statusCode, res.body).toBe(404);
+        expect(res.json<{ error: string }>().error).toBe('project_not_found');
+      };
+      for (const project of ['does-not-exist', OTHER]) {
+        notFound(
+          await api(tokens.personal.secret, 'GET', `/memory/agent/context?project=${project}&agent=codex`),
+        );
+        notFound(await api(tokens.personal.secret, 'GET', `/memory/agent/search?project=${project}&q=x`));
+        notFound(
+          await api(tokens.personal.secret, 'POST', '/memory/agent/proposals', {
+            project,
+            agent: 'codex',
+            items: [{ type: 'fact', title: 'x', content: 'y y y y' }],
+          }),
+        );
+      }
+      // An admin sees every project, but a made-up id is still not a project (it used to answer global + personal).
+      notFound(await users.admin.client.req('GET', '/memory/agent/context?project=made-up-id&agent=codex'));
+      notFound(await users.admin.client.req('GET', '/memory/agent/search?project=made-up-id&q=x'));
+      notFound(
+        await users.admin.client.req('POST', '/memory/agent/proposals', {
+          project: 'made-up-id',
+          agent: 'codex',
+          items: [{ type: 'fact', title: 'x', content: 'y y y y' }],
+        }),
+      );
+      const { rows } = await h.db.pool.query('SELECT 1 FROM memory_suggestions WHERE project = $1', [
+        'made-up-id',
+      ]);
+      expect(rows).toHaveLength(0);
     });
 
     it('proposals become external suggestions: scope, role, secret scan, rules wait for a person, audit', async () => {

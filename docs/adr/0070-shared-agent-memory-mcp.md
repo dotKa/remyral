@@ -109,3 +109,43 @@ to their owner (ADR-0043 decision 4) and `memory.personal` is not reachable with
   authorization matrix (`rbac-matrix.test.ts`) with the new action and route.
 - Ops: `memory.agent.context` and `memory.suggestion.propose` (`source: external`) audit events; the inbox shows
   "Proposed by `<agent>` running outside Remyral (through `<user>`'s API token)".
+
+## Amendment 2026-12-31 — "tek hafıza": no-project mode; an unknown project is an error
+
+- **Status:** Accepted (owner decision 2026-12-31, "tek hafıza" — one memory for all local AI work), PR #65.
+- **Context:** when the working folder's git remote matched no visible project (or there was no remote), every tool
+  failed ("No Remyral project you can see uses the repository …"), so the owner's global and personal rules never
+  reached agents in unmapped folders. Conversely, `GET /memory/agent/context?project=<made-up id>` answered 200 with the
+  platform policy, global and personal rules (owners and admins see every project id), so a typo went unnoticed.
+- **Decision:**
+  1. **No-project mode.** When no project is given, configured or inferred (no remote, or no visible project uses
+     it), `memory_context` returns the caller's non-project memory: platform policy, global items that apply to every
+     project (`project_scope = 'all'`; global documents granted to listed projects only are project memory) and, with
+     a session or `memory:personal`, the caller's own personal rules. The master resolves and renders it with the same
+     resolver and the same one rendering (ADR-0043 decision 6); the block's header says `project=none`, that no project
+     is bound and how to bind one (set the repository on the console project, Projects → Repository, or `--project`). API:
+     `GET /memory/agent/context` with `project` omitted (response `project: null`). Authorization: the caller's own
+     account role with `context.bundle` (token scope `read`); no project role is needed and the SQL never selects a
+     project namespace (the store filters `project:` items out again). An ambiguous remote (several projects) stays an
+     error listing the ids.
+  2. **Search** moves to `GET /memory/agent/search` (`context.search`, scope `read`): with `project`, the project's
+     search as before (semantic where consented, keyword fallback); without, a keyword search over global
+     (`project_scope = 'all'`) and — with a session or `memory:personal` — the caller's own personal records
+     (`fallbackReason: no_project`; nothing is sent to an embedding provider).
+  3. **Proposals stay project-only (conservative option).** `memory_suggestions.project` is NOT NULL and the
+     suggestions inbox is per project; there is no personal inbox in the console where the token owner alone could
+     review personal suggestions. Rather than add a migration and a new inbox, a proposal without a bound project is a
+     tool error ("Not filed: bind a project to propose …") and nothing is sent. No migration. A personal inbox (and
+     personal proposals needing `memory:propose` and `memory:personal`) is left for a later decision.
+  4. **Unknown project → error.** An explicit `project` that does not exist or that the caller cannot see is
+     `404 project_not_found` — the same answer for both (no existence oracle) — on context, search and proposals; the
+     MCP tool reports it plainly. (This also stops an owner / admin from filing suggestions under a made-up project.)
+- **Consequences:** worker 1.2.33 calls `GET /memory/agent/search` and may omit `project`, so it needs control plane
+  0.12.1; worker 1.2.32 keeps working against 0.12.1 (its routes are unchanged apart from the new 404). An inferred
+  project is cached only on a match, so a repository set on a project later is picked up by the next call.
+- **Verification:** `apps/worker/test/memory-mcp.test.ts` (no-project context / search, propose refused, miss not
+  cached, `project_not_found` for all three tools), `packages/memory/test/external-context.test.ts` (no-project header,
+  same inner rendering), `apps/master/test/unit/memory-agent.test.ts` (no-project search filter, error shape),
+  `apps/master/test/integration/memory-agent.test.ts` (no-project context and search hold only global + own personal
+  items, never a project's, a listed-only global item or another person's; unknown / invisible project → 404 on all
+  three, including for an admin), `rbac-matrix.test.ts` / `route-coverage.test.ts` (new route).

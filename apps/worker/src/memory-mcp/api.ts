@@ -22,7 +22,8 @@ export class MemoryApiError extends Error {
 }
 
 export interface ContextAnswer {
-  readonly project: string;
+  /** null: no project bound — platform policy, global and personal items only (control plane 0.12.1+). */
+  readonly project: string | null;
   readonly agent: string;
   readonly runtime: string | null;
   readonly bundleHash: string;
@@ -44,6 +45,8 @@ export interface SearchHit {
 }
 
 export interface SearchAnswer {
+  /** The project searched; null: the caller's global and personal records only. */
+  readonly project?: string | null;
   readonly items: readonly SearchHit[];
   readonly mode: 'semantic' | 'keyword';
   readonly fallbackReason: string | null;
@@ -150,20 +153,20 @@ export class MemoryApi {
     return this.#call('GET', `/memory/agent/projects?repository=${encodeURIComponent(repository)}`);
   }
 
-  context(project: string, agent: string): Promise<ContextAnswer> {
-    const q = new URLSearchParams({ project, agent });
+  /** `project` null: the caller's non-project memory (amendment 2026-12-31, control plane 0.12.1+). */
+  context(project: string | null, agent: string): Promise<ContextAnswer> {
+    const q = new URLSearchParams({ ...(project === null ? {} : { project }), agent });
     return this.#call('GET', `/memory/agent/context?${q.toString()}`);
   }
 
-  search(project: string, query: string, limit: number): Promise<SearchAnswer> {
+  /** `project` null: global and personal records only (keywords). Control plane 0.12.1+. */
+  search(project: string | null, query: string, limit: number): Promise<SearchAnswer> {
     const q = new URLSearchParams({
-      project,
+      ...(project === null ? {} : { project }),
       q: query,
       limit: String(limit),
-      type: 'context_doc',
-      fallback: 'keyword',
     });
-    return this.#call('GET', `/context/search?${q.toString()}`);
+    return this.#call('GET', `/memory/agent/search?${q.toString()}`);
   }
 
   propose(project: string, agent: string, items: readonly ProposalItem[]): Promise<ProposalAnswer> {

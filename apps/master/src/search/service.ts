@@ -1192,6 +1192,73 @@ export class SearchService {
   }
 
   /**
+   * p23 amendment (2026-12-31, "tek hafıza"): keyword search over the caller's NON-project memory — live global
+   * documents that apply to every project (`project_scope = 'all'`) and, with `personalOwner` (the caller's own id),
+   * that person's `user:<id>` rules. Never a project's document, job summary or chat message; nothing is sent to an
+   * embedding provider (semantic search consent is per project).
+   */
+  async keywordNonProject(
+    user: ContextActor,
+    query: string,
+    limit = 10,
+    personalOwner: string | null = null,
+  ): Promise<SearchHit[]> {
+    const q = query.trim();
+    if (q.length === 0 || q.length > MAX_QUERY_CHARS) {
+      throw new InvalidContextInputError([{ field: 'q', code: q.length === 0 ? 'required' : 'too_long' }]);
+    }
+    const terms = keywordTerms(q);
+    if (terms.length === 0) return [];
+    const own =
+      personalOwner !== null && personalOwner.toLowerCase() === user.id.toLowerCase() ? user.id : null;
+    const { rows } = await this.pool.query<{
+      id: string;
+      namespace: string;
+      version: string;
+      read_role: Role;
+      title: string;
+      snippet: string;
+      title_hits: number;
+    }>(
+      `SELECT d.id::text AS id, d.namespace, d.current_version::text AS version, d.read_role, v.title,
+              left(v.content, $3) AS snippet,
+              (SELECT count(*) FROM unnest($2::text[]) p WHERE v.title ILIKE p)::int AS title_hits
+         FROM context_documents d
+         JOIN context_doc_versions v ON v.doc_id = d.id AND v.version = d.current_version
+        WHERE d.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM memory_records mr WHERE mr.doc_id = d.id
+                          AND (mr.status <> 'active' OR mr.expires_at <= now()))
+          AND ((d.namespace = 'global' AND d.project_scope = 'all')
+               OR ($1::text IS NOT NULL AND d.namespace = 'user:' || $1::text))
+          AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) p
+                           WHERE NOT (v.title ILIKE p OR v.content ILIKE p))
+        ORDER BY d.updated_at DESC
+        LIMIT 500`,
+      [own === null ? null : own.toLowerCase(), terms.map(likeTerm), SNIPPET_CHARS],
+    );
+    return rows
+      .filter((r) => {
+        if (scanForSecrets({ title: r.title, snippet: r.snippet }).length > 0) return false;
+        // Defence in depth: only global or the caller's own personal namespace, readable with the caller's role.
+        if (r.namespace !== 'global' && (own === null || r.namespace !== `user:${own.toLowerCase()}`))
+          return false;
+        const role = roleIn(user, r.namespace);
+        return role !== null && RANK[role] >= RANK[r.read_role];
+      })
+      .map((r) => ({
+        type: 'context_doc' as const,
+        id: r.id,
+        namespace: r.namespace,
+        title: r.title,
+        snippet: r.snippet,
+        version: r.version,
+        score: Math.round(((1 + r.title_hits) / (1 + terms.length)) * 10_000) / 10_000,
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, Math.min(Math.max(limit, 1), 50));
+  }
+
+  /**
    * p11-memory-layers: how relevant each indexed live document a job of `project` may receive (the project's and the
    * global ones) is to the job prompt — cosine of the prompt's query vector with each document's stored vector. Only
    * chooses which memories fit the bundle budget. Null when no provider is configured, the project's capture is off or

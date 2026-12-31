@@ -1,4 +1,10 @@
+import pg from 'pg';
 import { describe, expect, it } from 'vitest';
+import type { AuditRecorder } from '../../src/audit/audit.js';
+import { ProjectNotFoundError } from '../../src/context/errors.js';
+import { ContextPolicyService } from '../../src/context/policy.js';
+import { ContextStore } from '../../src/context/store.js';
+import { SearchService } from '../../src/search/service.js';
 import {
   mayReadOwnPersonal,
   MODIFIER_SCOPES,
@@ -95,5 +101,65 @@ describe('external proposals (unit)', () => {
       [...keys][0],
     );
     expect(sourceKey(row('s4'))).toBe('suggestion:s4');
+  });
+});
+
+describe('no-project mode and unknown projects (unit, p23 amendment 2026-12-31)', () => {
+  it('an unknown or invisible project is one answer: 404 project_not_found, without the id', () => {
+    const e = new ProjectNotFoundError();
+    expect(e).toMatchObject({
+      code: 'project_not_found',
+      httpStatus: 404,
+      publicMessage: 'Project not found.',
+    });
+  });
+
+  it('keyword search without a project: only global and the caller’s own personal records survive', async () => {
+    const me = '00000000-0000-4000-8000-0000000000aa';
+    const other = '00000000-0000-4000-8000-0000000000bb';
+    const calls: unknown[][] = [];
+    const row = (namespace: string, title: string, read_role = 'viewer') => ({
+      id: title,
+      namespace,
+      version: '1',
+      read_role,
+      title,
+      snippet: `${title} commit`,
+      title_hits: 1,
+    });
+    // A query answer that (wrongly) contains project and foreign items: the service must still drop them.
+    const pool = {
+      query: (_sql: string, params: unknown[]) => {
+        calls.push(params);
+        return Promise.resolve({
+          rows: [
+            row('global', 'g'),
+            row(`user:${me}`, 'mine'),
+            row(`user:${other}`, 'theirs'),
+            row('project:web', 'proj'),
+            row('global', 'admins-only', 'admin'),
+          ],
+        });
+      },
+    } as unknown as pg.Pool;
+    const audit: AuditRecorder = { record: () => Promise.resolve({ id: '1', hash: Buffer.alloc(0) }) };
+    const lazy = new pg.Pool();
+    const svc = new SearchService({
+      pool,
+      audit,
+      policy: new ContextPolicyService({ pool: lazy, audit }, new ContextStore({ pool: lazy, audit })),
+      embedder: null,
+    });
+    const user = { id: me, role: 'operator' as const, mfaAt: new Date() };
+    const withPersonal = await svc.keywordNonProject(user, 'commit', 10, me);
+    expect(withPersonal.map((h) => h.title).sort()).toEqual(['g', 'mine']);
+    expect(calls[0]?.[0]).toBe(me);
+    const without = await svc.keywordNonProject(user, 'commit', 10, null);
+    expect(without.map((h) => h.title)).toEqual(['g']);
+    expect(calls[1]?.[0]).toBeNull();
+    // Someone else's id is never searched as "personal".
+    await svc.keywordNonProject(user, 'commit', 10, other);
+    expect(calls[2]?.[0]).toBeNull();
+    await lazy.end();
   });
 });

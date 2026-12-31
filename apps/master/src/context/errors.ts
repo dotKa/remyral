@@ -23,6 +23,20 @@ export class ContextNotFoundError extends ContextError {
   }
 }
 
+/**
+ * p23 amendment (2026-12-31): a project named explicitly that does not exist or that the caller cannot see — the
+ * same answer for both (no existence oracle).
+ */
+export class ProjectNotFoundError extends ContextError {
+  override name = 'ProjectNotFoundError';
+  readonly code = 'project_not_found';
+  readonly httpStatus = 404;
+  readonly publicMessage = 'Project not found.';
+  constructor() {
+    super('project not found');
+  }
+}
+
 export class ContextForbiddenError extends ContextError {
   override name = 'ContextForbiddenError';
   readonly code = 'forbidden';
