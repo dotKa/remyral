@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.180.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -23,7 +23,8 @@ export type CommandExecutionRequestApprovalParams = {
   startedAtMs: number; /**
    * Unique identifier for this specific approval callback.
    *
-   * For regular shell/unified_exec approvals, this is null.
+   * A regular initial command approval uses null. A sandbox retry keeps
+   * the same `itemId` and gets its own opaque `approvalId`.
    *
    * For zsh-exec-bridge subcommand approvals, multiple callbacks can belong to
    * one parent `itemId`, so `approvalId` is a distinct opaque callback id

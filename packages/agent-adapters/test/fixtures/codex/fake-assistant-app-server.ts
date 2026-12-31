@@ -33,7 +33,7 @@ interface AgentMessageDeltaNotification {
   delta: string;
 }
 
-const version = process.env.FAKE_CODEX_VERSION ?? '0.173.0';
+const version = process.env.FAKE_CODEX_VERSION ?? '0.180.0';
 const args = process.argv.slice(2);
 if (args.includes('--version')) {
   process.stdout.write(`codex-cli ${version}\n`);
@@ -76,6 +76,7 @@ function turn(id: string, status: Turn['status']): Turn {
   return {
     id,
     rootTurnId: id,
+    clientTurnId: null,
     items: [],
     itemsView: 'notLoaded',
     status,
@@ -114,6 +115,7 @@ function finishTurn(turnId: string, text: string, status: Turn['status'] = 'comp
         id: 'msg_1',
         text,
         phase: null,
+        fileEnvironment: null,
         memoryCitation: null,
         delivery: null,
         questions: null,

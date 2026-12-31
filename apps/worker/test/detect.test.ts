@@ -11,12 +11,12 @@ describe('CLI runtime detection', () => {
       env: { PATH: '/usr/local/bin' },
       files: { '/usr/local/bin/codex': '' },
       exec: (file, args) =>
-        file === '/usr/local/bin/codex' && args[0] === '--version' ? ok('codex-cli 0.173.0\n') : undefined,
+        file === '/usr/local/bin/codex' && args[0] === '--version' ? ok('codex-cli 0.180.0\n') : undefined,
     });
     const detected = await detectRuntime(sys, 'codex');
     expect(detected).toMatchObject({
       installed: true,
-      version: '0.173.0',
+      version: '0.180.0',
       binaryPath: '/usr/local/bin/codex',
     });
     const { report, problems } = buildRuntimeReport(sys, detected);
@@ -44,7 +44,7 @@ describe('CLI runtime detection', () => {
     expect(report.pin).toBe(RUNTIME_PINS['claude-code'].version);
     for (const c of Capability.options) {
       expect(report.capabilities.capabilities[c]).toMatchObject({ status: 'unverified' });
-      expect(report.capabilities.capabilities[c]?.note).toMatch(/^pinMismatch: 2\.1\.281 != pin 2\.1\.335/);
+      expect(report.capabilities.capabilities[c]?.note).toMatch(/^pinMismatch: 2\.1\.281 != pin 2\.1\.358/);
     }
     expect(report.notes.some((n) => n.startsWith('pinMismatch'))).toBe(true);
     expect(problems).toMatchObject([{ code: 'runtime.pin_mismatch', severity: 'warning' }]);

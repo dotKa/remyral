@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.180.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -6,6 +6,7 @@
 import type { AbsolutePathBuf } from './AbsolutePathBuf.js';
 import type { ImageGenerationFailure } from './ImageGenerationFailure.js';
 import type { ImageGenerationInputImage } from './ImageGenerationInputImage.js';
+import type { JsonValue } from './serde_json/JsonValue.js';
 
 export type ImageGenerationItem = {
   id: string;
@@ -15,11 +16,15 @@ export type ImageGenerationItem = {
   failure: ImageGenerationFailure | null;
   savedPath?: AbsolutePathBuf;
   /**
-   * Observed local inputs for a completed generation, absent on older items.
+   * Observed file inputs for a completed generation, absent on older items.
    */
   inputImages?: Array<ImageGenerationInputImage>;
   /**
    * Image generation identifier for the generated image, when provided by the image backend.
    */
   generationId: string | null;
+  /**
+   * Per-image metadata selected by the backend for the receiving surface.
+   */
+  imageMetadata?: { [key in string]?: JsonValue };
 } & ({ fileId: string } | { result: string });

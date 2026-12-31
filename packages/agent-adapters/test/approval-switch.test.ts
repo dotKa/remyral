@@ -80,7 +80,7 @@ describePosix('Claude Code: live permission mode (SDK Query.setPermissionMode)',
     });
     const adapter = createClaudeCodeAdapter({
       binaryPath: FAKE_CLI,
-      sdkInfo: () => ({ sdkVersion: '0.3.335', claudeCodeVersion: '2.1.335', packageDir: root }),
+      sdkInfo: () => ({ sdkVersion: '0.3.358', claudeCodeVersion: '2.1.358', packageDir: root }),
       sdk,
       stateDir: join(root, 'state'),
       sourceEnv: { ...process.env, ANTHROPIC_API_KEY: 'k' },

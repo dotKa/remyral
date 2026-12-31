@@ -57,6 +57,22 @@ follows the lock; installs are keyed by version, so a machine that already has 1
 darwin-arm64 against `npm ci` of the lock (31 tests). Remove the override when a Pi release depends on `minimatch`
 ≥ 11.0.10.
 
+**Pin moved 2026-12-31: `@earendil-works/pi-coding-agent@1.12.0`** (released 2026-12-25, the newest release, older
+than the 24 h minimum release age). 1.12.0 depends on `semver` 7.8.6 exactly (GHSA-rfgr-cjwv-66j6 fixed), so the image
+`semver` override is dropped; it still pins `minimatch` 11.0.13 exactly, so the `minimatch` 11.0.30 override stays
+(GHSA-3924-r96c-gp9w, GHSA-p9q2-3w37-w9wr). CHANGELOG 1.9.0–1.12.0 read: the one breaking change (1.10.0: codemode's
+`reachesTools` returns no tools; use `pi.registerPendingNamespace()`) touches no API the adapter uses (MCP servers use
+`exposure: 'direct'`; our extensions use only `tool_call`, `registerTool`, `registerMcpServer`, `ctx.ui.select/input`).
+Other changes need nothing from the adapter: a `model` section in the system prompt, file tools keeping a leading `@`
+and Unicode spaces, Radius's default model (only with a Radius sign-in), `auth check` no longer refreshing OAuth (we
+pass `--no-refresh`). `pi --help` is unchanged; `dist/modes/rpc/{rpc-types,rpc-mode,rpc-client,jsonl}.d.ts` are
+byte-identical to 1.8.0; pi-ai `Usage` / `StopReason` are unchanged and the extension API changes are additive. New
+models: `anthropic/claude-opus-5-6`, `anthropic/claude-sonnet-5-6`, `openai/gpt-6.3-astra`; `openai/gpt-5`,
+`gpt-5-mini/nano/pro`, `o3`, `o3-pro` left `--list-models` (none was in the catalog). `pi-real` (24),
+`pi-assistant-real` (3) and `pi-subtasks-real` (4) passed on darwin-arm64 against `npm ci` of the committed lock. The
+1.8.0 lock (with its `minimatch` 11.0.30 / `semver` 7.8.6 overrides baked in) is kept under
+`infra/worker/runtimes/pi/previous/` as the one allowed downgrade.
+
 **Pin moved 2026-12-04: `@earendil-works/pi-coding-agent@1.8.0`** (released 2026-12-03, older than the 24 h minimum
 release age when the lock was generated). Reason: 1.6.0 depends on `cross-spawn` 7.0.6 (GHSA-ghv9-86vm-4v8m,
 critical; GHSA-m6qr-m48x-3xhh, high) and `minimatch` 11.0.3 (GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4 and

@@ -12,9 +12,9 @@ ROADMAP suggested: OpenHands API/SDK; Claude Code and Codex via pinned ACP adapt
 | Runtime | Surface | Pin |
 |---|---|---|
 | OpenHands | Agent Server REST + WebSocket; one server per job bound to 127.0.0.1 with a random session key; Docker sandbox per job on Linux | ==1.54.0 |
-| Claude Code | Claude Agent SDK `query()` in-process (streaming input, `canUseTool`, `interrupt()`), always with explicit `permissionMode`, `settingSources: []`, bypass disabled | `@anthropic-ai/claude-agent-sdk@0.3.335` |
-| Codex | `codex app-server` over stdio (JSON-RPC), protocol types generated from the pinned binary; `codex exec --json` only for pre-authorised no-approval jobs | `@openai/codex@0.173.0` |
-| Pi | `pi --mode rpc` over stdio + our permission-gate extension (deny on timeout/error), `--no-context-files` for untrusted repos | `@earendil-works/pi-coding-agent@1.8.0` |
+| Claude Code | Claude Agent SDK `query()` in-process (streaming input, `canUseTool`, `interrupt()`), always with explicit `permissionMode`, `settingSources: []`, bypass disabled | `@anthropic-ai/claude-agent-sdk@0.3.358` |
+| Codex | `codex app-server` over stdio (JSON-RPC), protocol types generated from the pinned binary; `codex exec --json` only for pre-authorised no-approval jobs | `@openai/codex@0.180.0` |
+| Pi | `pi --mode rpc` over stdio + our permission-gate extension (deny on timeout/error), `--no-context-files` for untrusted repos | `@earendil-works/pi-coding-agent@1.12.0` |
 | OpenCode | `opencode serve --hostname 127.0.0.1` with per-job `OPENCODE_SERVER_PASSWORD`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` and a complete `OPENCODE_PERMISSION`; SDK client | `opencode-ai@1.19.6` |
 
 Common rules for every adapter:
@@ -78,6 +78,20 @@ under `infra/worker/runtimes/<rt>/previous/` as the one allowed downgrade):
 
 Capabilities stay as before: `supported` / `degraded` only where the contract kit ran on the pin (Pi and OpenCode on
 darwin-arm64), `unverified` elsewhere; Claude Code and Codex still wait for the credentialed live run.
+
+## Amendment 2026-12-31: Claude Code SDK 0.3.358 / CLI 2.1.358, Codex 0.180.0, Pi 1.12.0
+
+Pins moved to the newest releases older than 24 h through `scripts/release/promote-runtime-pin.mjs` (locks generated
+from the previous locks with `npm install --package-lock-only --ignore-scripts --before=<now - 24 h>`; the previous
+locks kept under `infra/worker/runtimes/<rt>/previous/`): Claude Code SDK `0.3.335` / CLI `2.1.335` → SDK `0.3.358` /
+CLI `2.1.358` (`packages/agent-adapters` depends on the same SDK), Codex `0.173.0` → `0.180.0` (app-server types
+regenerated, additive only for the adapter; the fakes gained `Turn.clientTurnId` and `AgentMessage.fileEnvironment`),
+Pi `1.8.0` → `1.12.0` (RPC types byte-identical; the image's `semver` override dropped, `minimatch` stays). OpenCode
+stays at `1.19.6`, still the newest release. No adapter source change was needed; the breaking changes read
+(read-only Bash with shell syntax now asks `canUseTool`, `settingsDelivery` default deprecated, Codex's default
+approval reviewer `auto_review` — the adapter forces `user`) are recorded in docs/compat/{claude-code,codex,pi}.md.
+Contract suites and the real-binary suites that need no credentials passed on darwin-arm64; capabilities stay as
+before (Claude Code and Codex `unverified` until the credentialed live run).
 
 ## Amendment 2026-12-04: Claude Code pin moved to SDK 0.3.335 / CLI 2.1.335
 

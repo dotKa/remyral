@@ -1,32 +1,32 @@
 {
   "$comment": "Published checksums of the four pinned agent runtimes (p7-supply-chain, T-SUP-1; ADR-0023 removed OpenHands and its PyPI/OCI pins). npm: the registry's dist.integrity of the pinned top-level package (transitive and platform packages: the committed package-lock.json next to each image). Checked offline against pins/locks/docs and, with --online, against the registry: node scripts/security/runtime-pins.mjs [--online]. Captured 2026-10-14; bumped 2026-10-26 (p17-pin-bump, registry dist.integrity re-read).",
   "claude-code": {
-    "version": "2.1.335",
+    "version": "2.1.358",
     "npm": {
       "name": "@anthropic-ai/claude-agent-sdk",
-      "version": "0.3.335",
-      "integrity": "sha512-cYuKRcy5nBSUQiMrEj8RT49jF32Fzya2iZgZXOA0/DGJlizp8ydfz1ACS9ro/wDrHmZIBUko94BmKKVBFJYJVw=="
+      "version": "0.3.358",
+      "integrity": "sha512-rvQrBEsWvsh0fBhu0v9gUTtub2UPiw6cJxkrclM8MZrSc9Xzh+7yd9aI1+330vPDDdxZpk65GYoGyCnWIMnKJQ=="
     },
     "optionalCli": {
       "name": "@anthropic-ai/claude-code",
-      "version": "2.1.335",
-      "integrity": "sha512-Qb50mxoSHSeRa9VURK2MSGXjPG6EhSwySz3pkE7+PpOpmLe0v9/PN1n45eNPruJfJK/oTcu3BsxWFuknr7MZEg=="
+      "version": "2.1.358",
+      "integrity": "sha512-vOhjx8df1dHH0dG1bIX7ww+xQaYmbZYbAgwHYNZzLPq78/iDfGthO9tBUbtu2sSuLacgtzAUTRrjlXWq/KfX6A=="
     }
   },
   "codex": {
-    "version": "0.173.0",
+    "version": "0.180.0",
     "npm": {
       "name": "@openai/codex",
-      "version": "0.173.0",
-      "integrity": "sha512-DmeLXq5gNEktKqi4k3/VolB8oS5g36gtGbd5Oovuwj7wk5pRbtRb90KOvtUz4+2nZPh2GKC0apNxkVyYz/OD1A=="
+      "version": "0.180.0",
+      "integrity": "sha512-zzTQhaseqFwVMeOSQmZEsNfdB/WfNwntpu2AQ9LBpolgdCPJswsdPSbjqT4e4jzrUjM/bcNyCtzoVEfk3UUNXA=="
     }
   },
   "pi": {
-    "version": "1.8.0",
+    "version": "1.12.0",
     "npm": {
       "name": "@earendil-works/pi-coding-agent",
-      "version": "1.8.0",
-      "integrity": "sha512-0ZsEDc+/Gl/ag6TNpPGecIWfC0DGsaVJonAT/8erGfBbSBwd8y/MQHZ+27uKT6SdWRsNjORQgcOz+dBILLep5g=="
+      "version": "1.12.0",
+      "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ=="
     }
   },
   "opencode": {

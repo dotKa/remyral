@@ -6,8 +6,19 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+### Changed
+
+- Runtime pins moved to the newest releases (each older than the 24 h minimum release age): Claude Code Agent SDK
+  0.3.335 / CLI 2.1.335 → 0.3.358 / 2.1.358, Codex 0.173.0 → 0.180.0, Pi 1.8.0 → 1.12.0; OpenCode stays at 1.19.6
+  (still the newest). Behaviour to know: Claude Code 2.1.347+ asks for approval of "read-only" shell commands that
+  use shell syntax (`$`, brackets, assignments, comments) and refuses them in jobs whose policy denies without asking.
+  Machines keep the runtimes they have until the owner installs the new pins through a worker release; the previous
+  pins (2.1.335, 0.173.0, 1.8.0) stay installable.
+
 ### Security
 
+- The Pi runtime image no longer overrides semver: Pi 1.12.0 depends on the fixed 7.8.6 itself
+  (GHSA-rfgr-cjwv-66j6). The minimatch 11.0.30 override stays (Pi 1.12.0 still requires 11.0.13).
 - ws 8.23.1 → 8.23.4 in the master and the worker (GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w, GHSA-rx28-c24h-x234,
   GHSA-w7p6-25gg-jppr; high, denial of service while parsing WebSocket frames).
 

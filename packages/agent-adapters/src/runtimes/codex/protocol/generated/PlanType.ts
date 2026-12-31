@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.180.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -16,6 +16,9 @@ export type PlanType =
   | 'self_serve_business_usage_based'
   | 'business'
   | 'ent26'
+  | 'hc_consumption'
+  | 'law'
+  | 'finserv'
   | 'enterprise_cbp_automation'
   | 'enterprise_cbp_usage_based'
   | 'enterprise'

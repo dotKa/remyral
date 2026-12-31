@@ -1,4 +1,4 @@
-// Generated from codex-cli 0.173.0 `codex app-server generate-ts` by
+// Generated from codex-cli 0.180.0 `codex app-server generate-ts` by
 // packages/agent-adapters/scripts/gen-codex-protocol.mjs — do not edit by hand.
 // GENERATED CODE! DO NOT MODIFY BY HAND!
 
@@ -47,5 +47,10 @@ export type ThreadResumeResponse = {
    * Pass this as `cursor` to `thread/items/list` with
    * `sortDirection: "desc"`. The first page includes the item identified by the cursor.
    */
-  itemsBackwardsCursor: string | null;
+  itemsBackwardsCursor: string | null; /**
+   * Opaque revision of the thread's persisted items.
+   *
+   * See `thread/turns/list` for when you can reuse item pages across resume.
+   */
+  itemsRevision?: string | null;
 };

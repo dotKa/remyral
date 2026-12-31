@@ -196,7 +196,7 @@ export class FakeQuery implements ClaudeQueryLike {
       this.cli.kill(fail.signal ?? 'SIGKILL');
       throw new Error(fail.message);
     }
-    return { claude_code_version: '2.1.335' };
+    return { claude_code_version: '2.1.358' };
   }
 
   async setPermissionMode(mode: PermissionMode): Promise<{ mode: PermissionMode }> {

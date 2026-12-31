@@ -68,7 +68,7 @@ export function initMessage(
     type: 'system',
     subtype: 'init',
     apiKeySource: 'ANTHROPIC_API_KEY',
-    claude_code_version: '2.1.335',
+    claude_code_version: '2.1.358',
     cwd,
     tools: ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep'],
     mcp_servers: [],
