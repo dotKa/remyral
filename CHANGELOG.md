@@ -6,6 +6,8 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-31
+
 ### Added
 
 - Shared agent memory, "one memory" (ADR-0070 amendment 2026-12-31): `remyral-worker memory-mcp` now also works in
