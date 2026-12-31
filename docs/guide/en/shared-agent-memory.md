@@ -11,9 +11,9 @@ What an agent gets, as an MCP server named `remyral-memory`:
 
 | Tool | What it does |
 | --- | --- |
-| `memory_context` | At the start of a session: the project's memory exactly as a Remyral job receives it — platform policy, global rules, your personal rules (only if you allow it, see below), project rules, decisions, facts, lessons — as one clearly marked data block. Codex and Claude Code also get the lessons Remyral learned for that runtime. |
-| `memory_search` | Searches the project's memory (current records only) — by meaning when the project allows it, otherwise by keywords. |
-| `memory_propose` | Proposes a lesson or fact (a rule or decision only when you ask). It arrives in **Project → Memory → Suggestions** like any other suggestion: secrets are refused, duplicates merged, and the project's *auto-learning* setting decides whether a person must look first. Rules and decisions always wait for a person. Nothing is stored directly. |
+| `memory_context` | At the start of a session: the project's memory exactly as a Remyral job receives it — platform policy, global rules, your personal rules (only if you allow it, see below), project rules, decisions, facts, lessons — as one clearly marked data block. Codex and Claude Code also get the lessons Remyral learned for that runtime. In a folder no project is bound to: the platform policy, global rules and your personal rules only. |
+| `memory_search` | Searches the project's memory (current records only) — by meaning when the project allows it, otherwise by keywords. Without a bound project: your global and personal records, by keywords. |
+| `memory_propose` | Proposes a lesson or fact (a rule or decision only when you ask). It arrives in **Project → Memory → Suggestions** like any other suggestion: secrets are refused, duplicates merged, and the project's *auto-learning* setting decides whether a person must look first. Rules and decisions always wait for a person. Nothing is stored directly. Needs a bound project. |
 
 The server talks to Remyral with **your API token**, never with the machine's worker identity. It can see only what
 you can see.
@@ -119,8 +119,19 @@ Then ask the agent something like "load the Remyral memory for this project".
 
 The server picks the project in this order: the `project` argument of a tool call; `--project <id>` (or
 `REMYRAL_PROJECT`); otherwise the Remyral project whose repository is the git remote `origin` of the folder the agent
-was started in (https and ssh remotes match alike; only `host/path` is sent, never the full remote address). If no or
+was started in (https and ssh remotes match alike; only `host/path` is sent, never the full remote address). If
 several projects match, the tool says so — then set `--project`.
+
+**No project bound** (since control plane 0.12.1 and worker 1.2.33): if the folder has no git remote, or no project
+you can see uses it, the server still works — one memory for all your AI work. `memory_context` then returns the
+platform policy, the global rules and (with **My personal rules**) your personal rules, never any project's items; the
+block starts with `project=none` and says how to bind a project. `memory_search` searches your global and personal
+records by keywords. `memory_propose` says "Not filed: bind a project to propose" — proposals are reviewed in a
+project's inbox, and there is no personal inbox yet. To bind a project, set the folder's git remote as the project's
+repository in Remyral (**Projects → Repository**), or start the server with `--project <id>`.
+
+A project id that does not exist, or that you cannot see, is an error (`project_not_found`) — check `--project` or the
+`project` argument for a typo.
 
 ## 5. Options
 
@@ -147,6 +158,8 @@ several projects match, the tool says so — then set `--project`.
 | --- | --- |
 | "lacks a scope … memory:propose" | Create a token with **Memory proposals**. |
 | "refused the API token … expired / revoked" | Create a new token and replace the file. |
-| "No Remyral project you can see uses the repository …" | Set `--project`, or check the project's repository in Remyral. |
+| "Remyral memory without a project (no Remyral project you can see uses the repository …)" | Expected in an unmapped folder: you get global and personal memory. For the project's memory set `--project`, or the project's repository in Remyral. |
+| "Remyral has no such project that you can see (project_not_found)" | The project id (argument or `--project`) is wrong, or you are not a member of that project. |
+| "Not filed: bind a project to propose" | Proposals need a project; bind one (see section 4). |
 | "personal rules not shared with this token" | Expected without **My personal rules**. |
 | The server does not start; stderr says "can be read by other users" | `chmod 600` the token file. |

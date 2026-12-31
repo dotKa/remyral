@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXTERNAL_CONTEXT_NOTE,
+  EXTERNAL_NO_PROJECT_NOTE,
+  EXTERNAL_NO_PROJECT_PROPOSAL_NOTE,
   EXTERNAL_PROPOSAL_NOTE,
   PLATFORM_POLICY_TEXT,
   renderBundle,
@@ -48,5 +50,19 @@ describe('renderExternalContext', () => {
       resolveBundle({ project: 'acme', runtime: 'pi', documents: [rules, forged] }),
     );
     expect(/<<<(remyral-shared-memory-[0-9a-f]{16}) /u.exec(b)?.[1]).not.toBe(fence);
+  });
+  it('without a project: says so in the header, says how to bind one, and that proposing needs a project', () => {
+    const bundle = resolveBundle({ project: 'acme', runtime: 'codex', documents: [rules] });
+    const text = renderExternalContext(bundle, { noProject: true });
+    expect(text).toMatch(
+      /^<<<remyral-shared-memory-[0-9a-f]{16} project=none bundle=sha256:[0-9a-f]{64} trust=data>>>$/mu,
+    );
+    expect(text).not.toContain('project=acme');
+    expect(text.indexOf(EXTERNAL_NO_PROJECT_NOTE)).toBeLessThan(text.indexOf(EXTERNAL_CONTEXT_NOTE));
+    expect(EXTERNAL_NO_PROJECT_NOTE).toContain('--project');
+    // The same one rendering of the bundle inside.
+    expect(text).toContain(renderBundle(bundle).trimEnd());
+    expect(text).toContain(EXTERNAL_NO_PROJECT_PROPOSAL_NOTE);
+    expect(text).not.toContain(EXTERNAL_PROPOSAL_NOTE);
   });
 });

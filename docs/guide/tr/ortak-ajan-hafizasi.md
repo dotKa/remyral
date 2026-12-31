@@ -11,9 +11,9 @@ Ajan, `remyral-memory` adlı bir MCP sunucusu olarak şunları alır:
 
 | Araç | Ne yapar |
 | --- | --- |
-| `memory_context` | Oturum başında: projenin hafızası, bir Remyral işinin aldığının aynısı — platform politikası, genel kurallar, kişisel kuralların (yalnızca izin verirsen, aşağıya bak), proje kuralları, kararlar, bilgiler, dersler — açıkça işaretlenmiş tek bir veri bloğu olarak. Codex ve Claude Code, Remyral'ın o runtime için öğrendiği dersleri de alır. |
-| `memory_search` | Projenin hafızasında arar (yalnızca güncel kayıtlar) — proje izin veriyorsa anlamca, yoksa kelimeyle. |
-| `memory_propose` | Bir ders ya da bilgi önerir (kural ya da kararı yalnızca sen istersen). Öneri diğerleri gibi **Proje → Hafıza → Öneriler**'e düşer: sır içeren reddedilir, tekrarlar birleştirilir ve projenin *otomatik öğrenme* ayarı önce bir kişinin bakması gerekip gerekmediğine karar verir. Kurallar ve kararlar her zaman bir kişiyi bekler. Hiçbir şey doğrudan kaydedilmez. |
+| `memory_context` | Oturum başında: projenin hafızası, bir Remyral işinin aldığının aynısı — platform politikası, genel kurallar, kişisel kuralların (yalnızca izin verirsen, aşağıya bak), proje kuralları, kararlar, bilgiler, dersler — açıkça işaretlenmiş tek bir veri bloğu olarak. Codex ve Claude Code, Remyral'ın o runtime için öğrendiği dersleri de alır. Hiçbir projeye bağlı olmayan bir klasörde: yalnızca platform politikası, genel kurallar ve kişisel kuralların. |
+| `memory_search` | Projenin hafızasında arar (yalnızca güncel kayıtlar) — proje izin veriyorsa anlamca, yoksa kelimeyle. Bağlı proje yoksa: genel ve kişisel kayıtlarında, kelimeyle. |
+| `memory_propose` | Bir ders ya da bilgi önerir (kural ya da kararı yalnızca sen istersen). Öneri diğerleri gibi **Proje → Hafıza → Öneriler**'e düşer: sır içeren reddedilir, tekrarlar birleştirilir ve projenin *otomatik öğrenme* ayarı önce bir kişinin bakması gerekip gerekmediğine karar verir. Kurallar ve kararlar her zaman bir kişiyi bekler. Hiçbir şey doğrudan kaydedilmez. Bağlı bir proje gerekir. |
 
 Sunucu Remyral ile **senin API anahtarınla** konuşur, makinenin worker kimliğiyle asla. Yalnızca senin görebildiğini
 görür.
@@ -120,8 +120,20 @@ Sonra ajana "bu proje için Remyral hafızasını yükle" gibi bir şey söyle.
 
 Sunucu projeyi şu sırayla seçer: araç çağrısının `project` argümanı; `--project <id>` (ya da `REMYRAL_PROJECT`);
 yoksa ajanın başlatıldığı klasörün git remote'u `origin` olan Remyral projesi (https ve ssh remote'ları aynı eşleşir;
-yalnızca `host/yol` gönderilir, remote adresinin tamamı asla). Hiç ya da birden çok proje eşleşirse araç bunu söyler —
-o zaman `--project` ver.
+yalnızca `host/yol` gönderilir, remote adresinin tamamı asla). Birden çok proje eşleşirse araç bunu söyler — o zaman
+`--project` ver.
+
+**Bağlı proje yoksa** (kontrol düzlemi 0.12.1 ve worker 1.2.33'ten itibaren): klasörün git remote'u yoksa ya da
+görebildiğin hiçbir proje onu kullanmıyorsa sunucu yine çalışır — bütün yapay zekâ işlerin için tek hafıza.
+`memory_context` o zaman platform politikasını, genel kuralları ve (**Kişisel kurallarım** ile) kişisel kurallarını
+döndürür, hiçbir projenin öğesini asla; blok `project=none` ile başlar ve bir projenin nasıl bağlanacağını söyler.
+`memory_search` genel ve kişisel kayıtlarında kelimeyle arar. `memory_propose` "Not filed: bind a project to propose"
+der — öneriler bir projenin gelen kutusunda incelenir ve henüz kişisel bir gelen kutusu yok. Proje bağlamak için
+klasörün git remote'unu Remyral'da projenin deposu olarak ayarla (**Projeler → Depo**) ya da sunucuyu `--project <id>` ile
+başlat.
+
+Var olmayan ya da göremediğin bir proje kimliği hatadır (`project_not_found`) — `--project` ya da `project`
+argümanında yazım hatası olup olmadığına bak.
 
 ## 5. Seçenekler
 
@@ -148,6 +160,8 @@ o zaman `--project` ver.
 | --- | --- |
 | "lacks a scope … memory:propose" | **Hafıza önerileri** kapsamlı bir token oluştur. |
 | "refused the API token … expired / revoked" | Yeni bir token oluşturup dosyayı değiştir. |
-| "No Remyral project you can see uses the repository …" | `--project` ver ya da projenin deposunu Remyral'da kontrol et. |
+| "Remyral memory without a project (no Remyral project you can see uses the repository …)" | Bağlı olmayan bir klasörde beklenen durum: genel ve kişisel hafızanı alırsın. Projenin hafızası için `--project` ver ya da projenin deposunu Remyral'da ayarla. |
+| "Remyral has no such project that you can see (project_not_found)" | Proje kimliği (argüman ya da `--project`) yanlış ya da o projenin üyesi değilsin. |
+| "Not filed: bind a project to propose" | Öneri için proje gerekir; bir proje bağla (4. bölüme bak). |
 | "personal rules not shared with this token" | **Kişisel kurallarım** olmadan beklenen durum. |
 | Sunucu başlamıyor; stderr "can be read by other users" diyor | Token dosyasına `chmod 600` uygula. |

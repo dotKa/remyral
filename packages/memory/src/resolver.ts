@@ -416,23 +416,48 @@ export const EXTERNAL_PROPOSAL_NOTE = [
 ].join('\n');
 
 /**
+ * p23 amendment (2026-12-31, "tek hafıza"): the header line of a block resolved WITHOUT a project — what it holds and
+ * how to bind a project.
+ */
+export const EXTERNAL_NO_PROJECT_NOTE = [
+  'No Remyral project is bound to this session: this block holds only the platform policy, the global rules and',
+  "(when the API token may read them) your personal rules — no project's rules, decisions, facts or lessons. To bind",
+  "a project, set this folder's git remote as the repository of the Remyral project (console: Projects → Repository), or",
+  'start the memory server with --project <id>.',
+].join('\n');
+
+/** p23 amendment (2026-12-31): proposing needs a project; said instead of {@link EXTERNAL_PROPOSAL_NOTE}. */
+export const EXTERNAL_NO_PROJECT_PROPOSAL_NOTE = [
+  'Proposing memory: memory_propose needs a bound Remyral project (proposals are reviewed in that project). Without',
+  'one, tell the person what is worth keeping instead.',
+].join('\n');
+
+/**
  * p23-shared-agent-memory (ADR-0043 decision 6, one rendering): the text an agent outside Remyral receives — the SAME
  * fenced bundle a job gets ({@link renderBundle}), wrapped in one clearly labelled data block, then how to propose.
  * The outer fence reuses the bundle's nonce, so bundle content cannot forge its end either.
+ *
+ * `opts.noProject` (p23 amendment 2026-12-31): the bundle was resolved without a project — the block says so
+ * (`project=none` and {@link EXTERNAL_NO_PROJECT_NOTE}) and the proposal note says a project is needed.
  */
-export function renderExternalContext(bundle: ContextBundle): string {
+export function renderExternalContext(
+  bundle: ContextBundle,
+  opts: { readonly noProject?: boolean } = {},
+): string {
   const inner = renderBundle(bundle);
   const nonce =
     /<<<remyral-context-([0-9a-f]{16}) /u.exec(inner)?.[1] ?? sha256Hex(bundle.bundleHash).slice(0, 16);
   const fence = `${EXTERNAL_CONTEXT_LABEL}-${nonce}`;
+  const noProject = opts.noProject === true;
   return [
-    `<<<${fence} project=${bundle.project} bundle=${bundle.bundleHash} trust=data>>>`,
+    `<<<${fence} project=${noProject ? 'none' : bundle.project} bundle=${bundle.bundleHash} trust=data>>>`,
+    ...(noProject ? [EXTERNAL_NO_PROJECT_NOTE, ''] : []),
     EXTERNAL_CONTEXT_NOTE,
     '',
     inner.trimEnd(),
     `<<<${fence} end>>>`,
     '',
-    EXTERNAL_PROPOSAL_NOTE,
+    noProject ? EXTERNAL_NO_PROJECT_PROPOSAL_NOTE : EXTERNAL_PROPOSAL_NOTE,
     '',
   ].join('\n');
 }

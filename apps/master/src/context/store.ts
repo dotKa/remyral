@@ -167,7 +167,11 @@ export interface BundleRequest {
 
 /** p23-shared-agent-memory: the bundle an agent running outside Remyral receives. */
 export interface AgentBundleRequest {
-  readonly project: string;
+  /**
+   * The project, or null (p23 amendment 2026-12-31, "tek hafıza"): no project bound — only the caller's non-project
+   * memory (platform policy, global items applying to every project, and with `includePersonal` their personal rules).
+   */
+  readonly project: string | null;
   /** A Remyral runtime (its runtime-specific lessons join), or null (only runtime-agnostic items). */
   readonly runtime: RuntimeKind | null;
   /** The caller's own `user:<id>` rules join (never anyone else's). */
@@ -280,6 +284,13 @@ interface VersionRow {
   worker_id: string | null;
   created_at: Date;
 }
+
+/**
+ * p23 amendment (2026-12-31): the project id the resolver is given for a no-project bundle (it needs one). Only global
+ * (`project_scope = 'all'`) and the caller's personal documents are ever selected for it, so even a real project of
+ * this id could not contribute anything.
+ */
+const NO_PROJECT_NOMINAL = 'remyral.no-project';
 
 const DOC_COLUMNS = `d.id, d.namespace, d.kind, d.read_role, d.write_role, d.project_scope, d.current_version,
   d.created_by_type, d.created_by_id, d.created_at, d.updated_at, d.deleted_at, d.deleted_by::text AS deleted_by,
@@ -1231,28 +1242,35 @@ export class ContextStore {
    * runtime only runtime-agnostic items are used.
    */
   async agentBundle(user: ContextActor, req: AgentBundleRequest): Promise<AgentBundleView> {
-    const role = roleIn(user, projectNamespace(req.project));
-    if (role === null || !roleAtLeast(role, 'operator')) throw new ContextForbiddenError('role');
-    // A runtime-agnostic bundle is resolved for a nominal runtime after dropping every runtime-specific version.
-    const runtime = this.checkBundleRequest(req.project, req.runtime ?? 'claude-code');
     const owner = req.includePersonal ? user.id : null;
-    const result = await this.resolveCurrent(
-      this.pool,
-      req.project,
-      runtime,
-      owner,
-      null,
-      req.runtime === null,
-    );
+    let result: { bundle: ContextBundle; readRoles: Map<string, Role> };
+    let roleOf: (namespace: string) => Role | null;
+    if (req.project === null) {
+      // No project: no project role is needed and no project item can be read (see resolveNonProject).
+      const runtime = this.checkBundleRequest(NO_PROJECT_NOMINAL, req.runtime ?? 'claude-code');
+      result = await this.resolveNonProject(this.pool, runtime, owner, req.runtime === null);
+      roleOf = (namespace) => roleIn(user, namespace);
+    } else {
+      const role = roleIn(user, projectNamespace(req.project));
+      if (role === null || !roleAtLeast(role, 'operator')) throw new ContextForbiddenError('role');
+      // A runtime-agnostic bundle is resolved for a nominal runtime after dropping every runtime-specific version.
+      const runtime = this.checkBundleRequest(req.project, req.runtime ?? 'claude-code');
+      result = await this.resolveCurrent(this.pool, req.project, runtime, owner, null, req.runtime === null);
+      roleOf = () => role;
+    }
+    const namespaces = new Map(result.bundle.items.map((i) => [i.docId, i.namespace]));
     const hidden = new Set<string>();
     for (const [docId, readRole] of result.readRoles) {
-      if (!userCanRead({ readRole }, role)) hidden.add(docId);
+      const role = roleOf(namespaces.get(docId) ?? 'global');
+      if (role === null || !userCanRead({ readRole }, role)) hidden.add(docId);
     }
     const ownNs = owner === null ? null : userNamespace(owner);
     const items = result.bundle.items
       .filter((i) => !hidden.has(i.docId))
       // Defence in depth: a personal item can only ever be the caller's own.
       .filter((i) => !i.namespace.startsWith('user:') || i.namespace === ownNs)
+      // Defence in depth: without a project, never a project's item.
+      .filter((i) => req.project !== null || !i.namespace.startsWith('project:'))
       .map((i, idx) => ({ ...i, position: idx + 1 }));
     return {
       bundle: { ...result.bundle, items },
@@ -1463,6 +1481,34 @@ export class ContextStore {
     const rows = runtimeAgnostic ? all.filter((r) => r.runtimes === null) : all;
     const types = new Map(rows.map((r) => [r.id, r.record_type ?? undefined]));
     return this.resolveRows(rows, project, runtime, undefined, user, types, relevance);
+  }
+
+  /**
+   * p23 amendment (2026-12-31, "tek hafıza"): the non-project memory of `user` — global documents that apply to EVERY
+   * project (`project_scope = 'all'`; documents granted to listed projects only are project memory) and, when `user` is
+   * given, that person's own `user:<id>` rules. Resolved like a job bundle (same resolver, same rendering) for a
+   * nominal project id; no project namespace is ever selected, so the nominal id cannot pull in any project's items.
+   */
+  private async resolveNonProject(
+    db: Queryable,
+    runtime: RuntimeKind,
+    user: string | null,
+    runtimeAgnostic: boolean,
+  ): Promise<{ bundle: ContextBundle; readRoles: Map<string, Role> }> {
+    const { rows: all } = await db.query<DocRow & VersionRow & { record_type: RecordTypeName | null }>(
+      `SELECT ${DOC_COLUMNS}, ${VERSION_META_COLUMNS}, v.content, r.type AS record_type
+         FROM context_documents d
+         JOIN context_doc_versions v ON v.doc_id = d.id AND v.version = d.current_version
+         LEFT JOIN memory_records r ON r.doc_id = d.id
+        WHERE d.deleted_at IS NULL
+          AND (r.doc_id IS NULL OR (r.status = 'active' AND (r.expires_at IS NULL OR r.expires_at > $2)))
+          AND ((d.namespace = 'global' AND d.project_scope = 'all')
+               OR ($1::text IS NOT NULL AND d.namespace = 'user:' || $1::text))`,
+      [user, this.clock()],
+    );
+    const rows = runtimeAgnostic ? all.filter((r) => r.runtimes === null) : all;
+    const types = new Map(rows.map((r) => [r.id, r.record_type ?? undefined]));
+    return this.resolveRows(rows, NO_PROJECT_NOMINAL, runtime, undefined, user, types, null);
   }
 
   /** Rebuilds a job's pinned bundle from the pinned versions and checks it hashes identically. */
