@@ -69,6 +69,10 @@ export interface ClaudeQueryOptionsInput {
  *   `disableBypassPermissionsMode: 'disable'` in the flag and policy layers —
  *   except for `allow-all` (ADR-0020): `bypassPermissions` with
  *   `allowDangerouslySkipPermissions: true` and no disable key;
+ * - `settingsDelivery: 'initialize'` — the inline `settings` (merged with `sandbox`) reach the CLI over stdin in
+ *   the initialize request instead of a `--settings` argument other users of the machine can read in `ps`; the SDK
+ *   holds every prompt until the CLI confirms them (`settings_applied`) and ends the session otherwise. SDKs before
+ *   0.3.327 ignore the key and keep `--settings` (each SDK runs the CLI of its own version, ≥ 2.1.327 from 0.3.327);
  * - `permissionPrompts: 'host'` + `canUseTool` → our approval flow;
  * - `strictMcpConfig` with no servers, no plugins;
  * - `verbatimPrompts` — job prompts are not expanded (`@path`, slash commands);
@@ -81,6 +85,7 @@ export function buildClaudeQueryOptions(input: ClaudeQueryOptionsInput): Options
     settingSources: input.skills !== undefined && input.skills.length > 0 ? ['user'] : [],
     settings: hardenedSettings(input.approvalPolicy),
     managedSettings: hardenedSettings(input.approvalPolicy),
+    settingsDelivery: 'initialize',
     permissionMode: permissionModeFor(input.approvalPolicy),
     allowDangerouslySkipPermissions: input.approvalPolicy === 'allow-all',
     permissionPrompts: 'host',

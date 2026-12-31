@@ -30,9 +30,31 @@ was regenerated from the 0.3.335 lock, so only the SDK and its eight platform pa
   non-ASCII letters now go to `canUseTool`, and `dontAsk` denies them. Behaviour only: `default`-policy jobs see more
   approval requests; `deny-sensitive` (`dontAsk`) jobs and the assistant are refused e.g. `echo $X`.
 - 0.3.345: leaving `settingsDelivery` unset is deprecated when the app starts its own CLI
-  (`pathToClaudeCodeExecutable` / `spawnClaudeCodeProcess`). The adapter does not set it yet, so the SDK prints one
-  `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` warning per process and the hardened inline settings stay on the CLI's argv
-  (as with 0.3.335). Moving to `settingsDelivery: 'initialize'` (CLI ≥ 2.1.327) is a follow-up.
+  (`pathToClaudeCodeExecutable` / `spawnClaudeCodeProcess`): one `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` warning per
+  process, and the inline settings stay on the CLI's argv. **Since 2026-12-31 the adapter sets
+  `settingsDelivery: 'initialize'`** for jobs, the assistant and the usage read (`buildClaudeQueryOptions`,
+  `buildAssistantOptions`): see "Settings delivery" below.
+
+**Settings delivery (`settingsDelivery: 'initialize'`, 2026-12-31).** The SDK (0.3.327+, typed from 0.3.345) sends
+the inline `settings` merged with the `sandbox` option in the `initialize` control request over stdin and starts the
+CLI with `--await-initialize --initialize-fields=settings` instead of `--settings <json>`; the CLI applies them as the
+same flag-settings layer before it reads any other settings and confirms with `settings_applied: true`. The SDK holds
+the first prompt and every `Query` request until then and ends the session on any other answer, so a CLI that did not
+take the hardened settings never gets a prompt. Only the flag layer moves: `managedSettings` (policy layer,
+`{ permissions: { disableBypassPermissionsMode: 'disable' } }`, no secret) stays in `--managed-settings`
+(`managedSettingsDelivery` is untyped and defaults to `argv`), and `--setting-sources`, `--permission-mode`,
+`--strict-mcp-config` and the other flags are unchanged. The runtime sandbox (workspace and cache paths, deny-read
+list) and the bypass lock are therefore no longer readable from the CLI's command line (`ps`); the CLI still passes
+them on the command line of Claude Code processes it starts itself. Verified on darwin-arm64 against the real CLI
+(`smoke.test.ts`, and a scratch `npm ci --ignore-scripts` of the image lock and of the previous 0.3.335 lock): argv
+carries `--initialize-fields=settings` and no `--settings`, `settings_applied` is true, the effective settings (the
+CLI's `get_settings`) and permission rules (`list_permission_rules`) are the same as with `--settings` (flag layer =
+our settings + sandbox, policy layer = the bypass lock, no file layer), `setPermissionMode('bypassPermissions')` is
+refused, and the deprecation warning is gone. Older pins: SDK 0.3.335 already implements the option (untyped there)
+with identical results; SDKs before 0.3.327 (2.1.296, 2.1.310 in `RELEASE_PIN_HISTORY`) do not read the key and keep
+`--settings`. The worker loads the SDK installed next to the CLI it runs, so an SDK that sends settings over stdin
+always runs a CLI ≥ 2.1.327 that reads them; only a source checkout that pairs the workspace SDK with an older
+external binary would fail at startup (as it already does for `mcpServersDelivery`, which defaults to `initialize`).
 - 0.3.349 / CLI 2.1.347: with `CLAUDE_CONFIG_DIR` set, `~/.claude` instructions no longer load and sessions without
   `'user'` in `settingSources` refuse messages from another config dir: matches the adapter's isolated config dirs.
 - 0.3.347: a custom spawner must end every stdout line with a newline: the confined spawner pipes the CLI's own output.
