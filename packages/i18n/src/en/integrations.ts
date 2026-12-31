@@ -26,7 +26,7 @@ export default {
       provider: 'Provider',
       providerPlaceholder: 'anthropic, openai, openrouter…',
       model: 'Model',
-      modelPlaceholder: 'e.g. claude-sonnet-4-5',
+      modelPlaceholder: 'e.g. claude-sonnet-5-6',
       runtimes: 'Runtimes',
       credential: 'Credential',
       credNone: 'None',

@@ -26,7 +26,7 @@ export default {
   customLabel: 'Custom model id',
   customHint:
     'A model id that is not in the list. The runtime must accept it; if it does not, the job fails when it starts.',
-  customPlaceholder: 'e.g. claude-opus-5-5 or provider/model',
+  customPlaceholder: 'e.g. claude-opus-5-6 or provider/model',
   customApply: 'Use',
   customBack: 'Back to the list',
   customIssues: {

@@ -14,6 +14,12 @@ Release tooling reads the notes of a release from its section here (falling back
   use shell syntax (`$`, brackets, assignments, comments) and refuses them in jobs whose policy denies without asking.
   Machines keep the runtimes they have until the owner installs the new pins through a worker release; the previous
   pins (2.1.335, 0.173.0, 1.8.0) stay installable.
+- Model catalog 2026.12.31-1: Claude Opus 5.6 (`claude-opus-5-6`), Claude Sonnet 5.6 (`claude-sonnet-5-6`) and
+  Claude Fable 5.2 (`claude-fable-5-2`) are listed for Claude Code, and Opus / Sonnet 5.6 for Pi; the Claude Code
+  aliases `opus` and `best` now resolve to Opus 5.6, `sonnet` to Sonnet 5.6, `fable` to Fable 5.2 (as the pinned CLI
+  resolves them on the Anthropic API). Codex gains GPT-6.3-Astra (its new default), GPT-6.2-Sol, GPT-6.2-Astra and
+  GPT-6.1 Terra; GPT-6.1-Sol's context window is corrected to 500K. Older models stay listed. Needs the new control
+  plane (catalog shown in the console) and worker (Claude Code aliases a machine reports).
 
 ### Security
 

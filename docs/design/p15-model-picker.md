@@ -30,12 +30,13 @@ The classic console (`apps/web/src/screens/*`) is unchanged apart from reading t
 ## 2. Where the list comes from
 
 **Built-in catalog** (`packages/protocol/src/runtime-models.ts`, `BUILTIN_RUNTIME_MODEL_CATALOG`,
-`RUNTIME_MODEL_CATALOG_VERSION = 2026.10.23-1`): per runtime the ids, display names, alias / exact model, what an alias
-resolves to, context window, notes, access (subscription / API key) where known. Sources (verified 2026-10-23 with the
-ctx7 docs and the installed CLIs): Claude Code `--model` aliases (`fable`, `opus`, `sonnet`, `haiku`, `best`,
-`opusplan`) and full ids from code.claude.com/docs/en/model-config (`[1m]` suffixes are left out: the model id rule has
-no brackets); Codex `codex debug models --bundled` (codex-cli 0.163.0, visibility `list`); Pi / OpenCode `provider/model`
-for Anthropic / OpenAI only. It is maintained by hand and ships with a master / worker release (never fetched at run
+`RUNTIME_MODEL_CATALOG_VERSION = 2026.12.31-1`): per runtime the ids, display names, alias / exact model, what an alias
+resolves to, context window, notes, access (subscription / API key) where known. Sources (verified 2026-12-31 with the
+official Anthropic model docs and the installed CLIs): Claude Code `--model` aliases (`fable`, `opus`, `sonnet`, `haiku`,
+`best`, `opusplan`) and full ids from code.claude.com/docs/en/model-config and the Claude models overview (`[1m]`
+suffixes are left out: the model id rule has no brackets), alias targets as the pinned CLI resolves them; Codex
+`codex debug models --bundled` (codex-cli 0.180.0, visibility `list`); Pi / OpenCode `provider/model` for Anthropic /
+OpenAI only (`pi --list-models` of Pi 1.12.0, `opencode models` of OpenCode 1.19.6). It is maintained by hand and ships with a master / worker release (never fetched at run
 time); bump the version whenever it changes.
 
 **Machine lists** (worker `apps/worker/src/runtimes/models.ts`, CAPABILITIES `runtimeModels`, feature

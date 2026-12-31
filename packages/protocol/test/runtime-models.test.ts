@@ -35,7 +35,7 @@ describe('built-in runtime model catalog', () => {
     const claude = catalogModelsFor('claude-code');
     for (const alias of ['sonnet', 'opus', 'haiku', 'fable', 'opusplan'])
       expect(claude.find((m) => m.id === alias)?.kind).toBe('alias');
-    expect(claude.find((m) => m.id === 'sonnet')?.resolvesTo).toBe('claude-sonnet-5-5');
+    expect(claude.find((m) => m.id === 'sonnet')?.resolvesTo).toBe('claude-sonnet-5-6');
     // Pi and OpenCode take provider/model.
     for (const m of [...catalogModelsFor('pi'), ...catalogModelsFor('opencode')]) expect(m.id).toContain('/');
   });
