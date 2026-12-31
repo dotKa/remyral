@@ -33,7 +33,7 @@ Download `remyral-ctl` from the official release channel and check the key it tr
 (0.11.0 or later; `remyral-ctl try up` says so if the release is older):
 
 ```sh
-v=0.12.0    # the current release, see the README or the release announcement
+v=0.12.1    # the current release, see the README or the release announcement
 curl -fsSLO "https://releases.remyral.com/control-plane/$v/remyral-ctl"
 # the key id of the release key it trusts (compare it with the release announcement):
 k="$(sed -n "s/^REMYRAL_TRUSTED_KEYS='\([^ ']*\).*/\1/p" remyral-ctl)"
