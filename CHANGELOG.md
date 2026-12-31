@@ -6,6 +6,8 @@ Release tooling reads the notes of a release from its section here (falling back
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-31
+
 ### Changed
 
 - Runtime pins moved to the newest releases (each older than the 24 h minimum release age): Claude Code Agent SDK
@@ -18,8 +20,8 @@ Release tooling reads the notes of a release from its section here (falling back
   Claude Fable 5.2 (`claude-fable-5-2`) are listed for Claude Code, and Opus / Sonnet 5.6 for Pi; the Claude Code
   aliases `opus` and `best` now resolve to Opus 5.6, `sonnet` to Sonnet 5.6, `fable` to Fable 5.2 (as the pinned CLI
   resolves them on the Anthropic API). Codex gains GPT-6.3-Astra (its new default), GPT-6.2-Sol, GPT-6.2-Astra and
-  GPT-6.1 Terra; GPT-6.1-Sol's context window is corrected to 500K. Older models stay listed. Needs the new control
-  plane (catalog shown in the console) and worker (Claude Code aliases a machine reports).
+  GPT-6.1 Terra; GPT-6.1-Sol's context window is corrected to 500K. Older models stay listed. Needs control plane 0.12.2
+  (catalog shown in the console) and worker 1.2.34 (Claude Code aliases a machine reports).
 
 ### Security
 
